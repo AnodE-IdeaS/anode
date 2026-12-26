@@ -35,6 +35,16 @@
   "new": "        <receiver\n            android:name=\".widget.HiddifyWidgetLarge\"\n            android:exported=\"false\"\n            android:label=\"AnodE\">\n"
  },
  {
+  "file": "android/app/src/main/kotlin/com/hiddify/hiddify/bg/PlatformInterfaceWrapper.kt",
+  "old": "import com.hiddify.core.WIFIState\nimport com.hiddify.core.findConnectionOwnerUid\nimport com.hiddify.hiddify.Application\n",
+  "new": "import com.hiddify.core.WIFIState\nimport com.hiddify.hiddify.Application\n"
+ },
+ {
+  "file": "android/app/src/main/kotlin/com/hiddify/hiddify/bg/PlatformInterfaceWrapper.kt",
+  "old": "                } else {\n                    // Android has no call for it before 10; there the core reads /proc/net itself\n                    findConnectionOwnerUid(\n                        ipProtocol, sourceAddress, sourcePort, destinationAddress, destinationPort,\n                    )\n                }\n",
+  "new": "                } else {\n                    // hiddify-core v6.2.1 does not export findConnectionOwnerUid yet\n                    Process.INVALID_UID\n                }\n"
+ },
+ {
   "file": "android/app/src/main/res/xml/shortcuts.xml",
   "old": "            android:action=\"com.hiddify.app.CONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.hiddify.com\" />\n",
   "new": "            android:action=\"com.hiddify.app.CONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.anode.client\" />\n"

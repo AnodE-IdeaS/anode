@@ -2,11 +2,13 @@
 display_name: Hiddify ProxyVPN
 publisher_display_name: Hiddify
 identity_name: Hiddify.App.Win
-msix_version: 6.0.0.0
+msix_version: 6.2.1.0
 logo_path: windows\runner\resources\app_icon.ico
 capabilities: internetClient, internetClientServer, privateNetworkClientServer
 languages: ar, en-us, es-es, fa-ir, fr-fr, id-id, pt-br, ru-ru, tr-tr, zh-cn, zh-tw
 protocol_activation: hiddify, v2ray, v2rayn, v2rayng, clash, clashmeta, sing-box
+# "Open with" for the profile files (windows/runner/opened_files.cpp); never made the default
+file_extension: .ovpn, .conf, .zip
 execution_alias: hiddify
 # identity_name and publisher must equal Partner Center > Product identity. CI keeps
 # both as they are and signs the MSIX with a certificate whose Subject equals

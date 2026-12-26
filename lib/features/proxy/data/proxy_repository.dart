@@ -1,4 +1,5 @@
 import 'package:fpdart/fpdart.dart';
+import 'package:grpc/grpc.dart';
 import 'package:hiddify/core/utils/exception_handler.dart';
 import 'package:hiddify/features/proxy/model/proxy_failure.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -6,16 +7,24 @@ import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
 
 abstract interface class ProxyRepository {
-  Stream<Either<ProxyFailure, OutboundGroup?>> watchProxies();
+  /// Every group of the core: the main one first, then the others, such as the groups of the
+  /// routing rules' proxy filters.
+  Stream<Either<ProxyFailure, OutboundGroupList>> watchProxies();
   Stream<Either<ProxyFailure, OutboundGroupList>> watchActiveProxies();
   TaskEither<ProxyFailure, Unit> selectProxy(String groupTag, String outboundTag);
   TaskEither<ProxyFailure, Unit> urlTest(String groupTag);
 
   /// Tests the proxies [tags], a few at a time, also the ones keep top left at rest.
   TaskEither<ProxyFailure, Unit> urlTestProxies(List<String> tags);
-  TaskEither<ProxyFailure, Unit> uploadTest(String tag, int bytes);
-  TaskEither<ProxyFailure, Unit> downloadTest(String tag, int bytes);
+
+  /// Tests the upload speed of [tag], or of each proxy of a group; [parallel] is how many proxies
+  /// the core measures at once. More than one share the link, and each shows less than it can.
+  TaskEither<ProxyFailure, Unit> uploadTest(String tag, int bytes, {int parallel = 1});
+  TaskEither<ProxyFailure, Unit> downloadTest(String tag, int bytes, {int parallel = 1});
   TaskEither<ProxyFailure, Unit> clearSpeedTests();
+
+  /// Forgets which proxies the user picked before (OutboundInfo.lastUse).
+  TaskEither<ProxyFailure, Unit> clearUsedMarks();
 
   /// Asks the search of [tag] (WARP endpoint, Psiphon route), which found nothing in its time, to
   /// search on with no time limit.
@@ -27,13 +36,16 @@ abstract interface class ProxyRepository {
 }
 
 class ProxyRepositoryImpl with ExceptionHandler, InfraLogger implements ProxyRepository {
-  ProxyRepositoryImpl({required this.singbox});
+  ProxyRepositoryImpl({required this.singbox, required this.rememberPick});
 
   final HiddifyCoreService singbox;
 
+  /// Keeps the pick of a group for the cores of the other service modes (Preferences.selectedProxies).
+  final Future<void> Function(String groupTag, String outboundTag) rememberPick;
+
   @override
-  Stream<Either<ProxyFailure, OutboundGroup?>> watchProxies() {
-    return singbox.watchGroup().handleExceptions((error, stackTrace) {
+  Stream<Either<ProxyFailure, OutboundGroupList>> watchProxies() {
+    return singbox.watchGroups().handleExceptions((error, stackTrace) {
       loggy.error("error watching proxies", error, stackTrace);
       return ProxyUnexpectedFailure(error, stackTrace);
     });
@@ -49,10 +61,18 @@ class ProxyRepositoryImpl with ExceptionHandler, InfraLogger implements ProxyRep
 
   @override
   TaskEither<ProxyFailure, Unit> selectProxy(String groupTag, String outboundTag) {
-    return exceptionHandler(
-      () => singbox.selectOutbound(groupTag, outboundTag).mapLeft(ProxyUnexpectedFailure.new).run(),
-      ProxyUnexpectedFailure.new,
-    );
+    return exceptionHandler(() async {
+      try {
+        final result = await singbox.selectOutbound(groupTag, outboundTag).mapLeft(ProxyUnexpectedFailure.new).run();
+        if (result.isRight()) await rememberPick(groupTag, outboundTag);
+        return result;
+      } on GrpcError catch (e) {
+        // The core selects before the slow part of its answer, so a late answer is no refusal: were
+        // the pick before this one kept, the next connection would go back to it.
+        if (e.code == StatusCode.deadlineExceeded) await rememberPick(groupTag, outboundTag);
+        rethrow;
+      }
+    }, ProxyUnexpectedFailure.new);
   }
 
   @override
@@ -72,17 +92,17 @@ class ProxyRepositoryImpl with ExceptionHandler, InfraLogger implements ProxyRep
   }
 
   @override
-  TaskEither<ProxyFailure, Unit> uploadTest(String tag, int bytes) {
+  TaskEither<ProxyFailure, Unit> uploadTest(String tag, int bytes, {int parallel = 1}) {
     return exceptionHandler(
-      () => singbox.speedTest(tag, bytes, download: false).mapLeft(ProxyUnexpectedFailure.new).run(),
+      () => singbox.speedTest(tag, bytes, download: false, parallel: parallel).mapLeft(ProxyUnexpectedFailure.new).run(),
       ProxyUnexpectedFailure.new,
     );
   }
 
   @override
-  TaskEither<ProxyFailure, Unit> downloadTest(String tag, int bytes) {
+  TaskEither<ProxyFailure, Unit> downloadTest(String tag, int bytes, {int parallel = 1}) {
     return exceptionHandler(
-      () => singbox.speedTest(tag, bytes, download: true).mapLeft(ProxyUnexpectedFailure.new).run(),
+      () => singbox.speedTest(tag, bytes, download: true, parallel: parallel).mapLeft(ProxyUnexpectedFailure.new).run(),
       ProxyUnexpectedFailure.new,
     );
   }
@@ -91,6 +111,14 @@ class ProxyRepositoryImpl with ExceptionHandler, InfraLogger implements ProxyRep
   TaskEither<ProxyFailure, Unit> clearSpeedTests() {
     return exceptionHandler(
       () => singbox.clearSpeedTests().mapLeft(ProxyUnexpectedFailure.new).run(),
+      ProxyUnexpectedFailure.new,
+    );
+  }
+
+  @override
+  TaskEither<ProxyFailure, Unit> clearUsedMarks() {
+    return exceptionHandler(
+      () => singbox.clearUsedMarks().mapLeft(ProxyUnexpectedFailure.new).run(),
       ProxyUnexpectedFailure.new,
     );
   }

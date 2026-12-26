@@ -11,13 +11,43 @@
  },
  {
   "file": "android/app/src/main/AndroidManifest.xml",
-  "old": "            android:exported=\"false\"\n            android:label=\"Hiddify\">\n            <intent-filter>\n",
-  "new": "            android:exported=\"false\"\n            android:label=\"AnodE\">\n            <intent-filter>\n"
+  "old": "            android:name=\".OpenFileActivity\"\n            android:excludeFromRecents=\"true\"\n            android:exported=\"true\"\n            android:label=\"Hiddify\"\n",
+  "new": "            android:name=\".OpenFileActivity\"\n            android:excludeFromRecents=\"true\"\n            android:exported=\"true\"\n            android:label=\"AnodE\"\n"
+ },
+ {
+  "file": "android/app/src/main/AndroidManifest.xml",
+  "old": "        <receiver\n            android:name=\".widget.HiddifyWidgetBar\"\n            android:exported=\"false\"\n            android:label=\"Hiddify\">\n",
+  "new": "        <receiver\n            android:name=\".widget.HiddifyWidgetBar\"\n            android:exported=\"false\"\n            android:label=\"AnodE\">\n"
+ },
+ {
+  "file": "android/app/src/main/AndroidManifest.xml",
+  "old": "        <receiver\n            android:name=\".widget.HiddifyWidgetSmall\"\n            android:exported=\"false\"\n            android:label=\"Hiddify\">\n",
+  "new": "        <receiver\n            android:name=\".widget.HiddifyWidgetSmall\"\n            android:exported=\"false\"\n            android:label=\"AnodE\">\n"
+ },
+ {
+  "file": "android/app/src/main/AndroidManifest.xml",
+  "old": "        <receiver\n            android:name=\".widget.HiddifyWidgetProvider\"\n            android:exported=\"false\"\n            android:label=\"Hiddify\">\n",
+  "new": "        <receiver\n            android:name=\".widget.HiddifyWidgetProvider\"\n            android:exported=\"false\"\n            android:label=\"AnodE\">\n"
+ },
+ {
+  "file": "android/app/src/main/AndroidManifest.xml",
+  "old": "        <receiver\n            android:name=\".widget.HiddifyWidgetLarge\"\n            android:exported=\"false\"\n            android:label=\"Hiddify\">\n",
+  "new": "        <receiver\n            android:name=\".widget.HiddifyWidgetLarge\"\n            android:exported=\"false\"\n            android:label=\"AnodE\">\n"
  },
  {
   "file": "android/app/src/main/res/xml/shortcuts.xml",
-  "old": "            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.hiddify.com\" />\n    </shortcut>\n",
-  "new": "            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.anode.client\" />\n    </shortcut>\n"
+  "old": "            android:action=\"com.hiddify.app.CONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.hiddify.com\" />\n",
+  "new": "            android:action=\"com.hiddify.app.CONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.anode.client\" />\n"
+ },
+ {
+  "file": "android/app/src/main/res/xml/shortcuts.xml",
+  "old": "            android:action=\"com.hiddify.app.DISCONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.hiddify.com\" />\n",
+  "new": "            android:action=\"com.hiddify.app.DISCONNECT\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.anode.client\" />\n"
+ },
+ {
+  "file": "android/app/src/main/res/xml/shortcuts.xml",
+  "old": "            android:action=\"android.intent.action.MAIN\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.hiddify.com\" />\n",
+  "new": "            android:action=\"android.intent.action.MAIN\"\n            android:targetClass=\"com.hiddify.hiddify.ShortcutActivity\"\n            android:targetPackage=\"app.anode.client\" />\n"
  },
  {
   "file": "ios/Runner/Info.plist",
@@ -26,8 +56,8 @@
  },
  {
   "file": "lib/core/model/constants.dart",
-  "old": "abstract class Constants {\n  static const appName = \"Hiddify\";\n  static const githubUrl = \"https://github.com/hiddify/hiddify-next\";\n  static const licenseUrl = \"https://github.com/hiddify/hiddify-next?tab=License-1-ov-file#readme\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/hiddify/hiddify-app/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/hiddify/hiddify-app/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n",
-  "new": "abstract class Constants {\n  static const appName = \"AnodE\";\n  static const githubUrl = \"https://github.com/rahaanet2025/anode\";\n  static const licenseUrl = \"https://github.com/rahaanet2025/anode?tab=License-1-ov-file#readme\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/rahaanet2025/anode/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/rahaanet2025/anode/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n"
+  "old": "abstract class Constants {\n  static const appName = \"Hiddify\";\n  static const githubUrl = \"https://github.com/hiddify/hiddify-next\";\n  static const licenseUrl = \"https://github.com/hiddify/hiddify-app/blob/main/LICENSE.md\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/hiddify/hiddify-app/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/hiddify/hiddify-app/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n",
+  "new": "abstract class Constants {\n  static const appName = \"AnodE\";\n  static const githubUrl = \"https://github.com/rahaanet2025/anode\";\n  static const licenseUrl = \"https://github.com/rahaanet2025/anode/blob/main/LICENSE.md\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/rahaanet2025/anode/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/rahaanet2025/anode/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n"
  },
  {
   "file": "lib/core/model/constants.dart",
@@ -41,18 +71,8 @@
  },
  {
   "file": "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
-  "old": "\n  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n",
-  "new": "\n  // AnodE: Home, Config, Data, Settings on every layout, in the order of anodeBranches\n  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n"
- },
- {
-  "file": "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
-  "old": "  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n    ShellRouteAction(Icons.power_settings_new_rounded, t.pages.home.title),\n    if (showProfilesAction && !isMobileBreakpoint) ShellRouteAction(Icons.view_list_rounded, t.pages.profiles.title),\n    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n",
-  "new": "  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n    ShellRouteAction(Icons.home_rounded, t.pages.home.title),\n    ShellRouteAction(Icons.folder_open_rounded, 'Config'),\n    ShellRouteAction(Icons.monitor_heart_outlined, 'Data'),\n    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n"
- },
- {
-  "file": "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
-  "old": "    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n    if (!isMobileBreakpoint) ShellRouteAction(Icons.description_rounded, t.pages.logs.title),\n    if (!isMobileBreakpoint) ShellRouteAction(Icons.info_rounded, t.pages.about.title),\n  ];\n",
-  "new": "    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n  ];\n"
+  "old": "\n  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n    ShellRouteAction(Icons.power_settings_new_rounded, t.pages.home.title),\n    if (showProfilesAction && !isMobileBreakpoint) ShellRouteAction(Icons.view_list_rounded, t.pages.profiles.title),\n    if (!isMobileBreakpoint) ShellRouteAction(Icons.swap_vert_rounded, t.pages.connections.title),\n    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n    if (!isMobileBreakpoint) ShellRouteAction(Icons.description_rounded, t.pages.logs.title),\n    if (!isMobileBreakpoint) ShellRouteAction(Icons.info_rounded, t.pages.about.title),\n  ];\n",
+  "new": "\n  // AnodE: Home, Config, Data, Settings on every layout, in the order of anodeBranches\n  List<ShellRouteAction> _actions(Translations t, bool showProfilesAction, bool isMobileBreakpoint) => [\n    ShellRouteAction(Icons.home_rounded, t.pages.home.title),\n    ShellRouteAction(Icons.folder_open_rounded, 'Config'),\n    ShellRouteAction(Icons.monitor_heart_outlined, 'Data'),\n    ShellRouteAction(Icons.settings_rounded, t.pages.settings.title),\n  ];\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -61,18 +81,13 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "  'profiles': FocusScopeNode(),\n  'settings': FocusScopeNode(),\n",
-  "new": "  'profiles': FocusScopeNode(),\n  'data': FocusScopeNode(),\n  'settings': FocusScopeNode(),\n"
+  "old": "  'profiles': FocusScopeNode(),\n  'connections': FocusScopeNode(),\n  'settings': FocusScopeNode(),\n",
+  "new": "  'profiles': FocusScopeNode(),\n  'data': FocusScopeNode(),\n  'connections': FocusScopeNode(),\n  'settings': FocusScopeNode(),\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "\nString getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => isMobileBreakpoint\n    ? ['home', 'settings'][index]\n    : ['home', if (showProfilesAction) 'profiles', 'settings', 'logs', 'about'][index];\n\n",
-  "new": "\n/// AnodE has the same four tabs on every layout, as Shadowrocket: Home, Config, Data, Settings.\nconst anodeBranches = ['home', 'profiles', 'data', 'settings'];\n\n"
- },
- {
-  "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "\nint getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => isMobileBreakpoint\n    ? ['home', 'settings'].indexOf(name)\n    : ['home', if (showProfilesAction) 'profiles', 'settings', 'logs', 'about'].indexOf(name);\n\n",
-  "new": "\nString getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => anodeBranches[index];\n\nint getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => anodeBranches.indexOf(name);\n\n"
+  "old": "String getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => isMobileBreakpoint\n    ? ['home', 'settings'][index]\n    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'][index];\n\nint getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => isMobileBreakpoint\n    ? ['home', 'settings'].indexOf(name)\n    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'].indexOf(name);\n",
+  "new": "/// AnodE has the same four tabs on every layout, as Shadowrocket: Home, Config, Data, Settings.\nconst anodeBranches = ['home', 'profiles', 'data', 'settings'];\n\nString getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => anodeBranches[index];\n\nint getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => anodeBranches.indexOf(name);\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -81,8 +96,8 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "                    ),\n                    if (isMobileBreakpoint)\n                      GoRoute(\n                        name: 'profileDetails',\n                        path: 'profile-details/:id',\n                        pageBuilder: (_, state) => customTransition(\n                          TransitionType.fade,\n                          state.pageKey,\n                          ProfileDetailsPage(id: state.pathParameters['id']!),\n                        ),\n                      ),\n                  ],\n",
-  "new": "                    ),\n                  ],\n"
+  "old": "                    // on a phone the home page's button opens it; wider, it is in the side menu\n                    if (isMobileBreakpoint)\n                      GoRoute(\n                        name: 'connections',\n                        path: 'connections',\n                        pageBuilder: (_, state) =>\n                            customTransition(TransitionType.slide, state.pageKey, const ConnectionsPage()),\n                      ),\n                    if (isMobileBreakpoint)\n                      GoRoute(\n                        name: 'profileDetails',\n                        path: 'profile-details/:id',\n                        pageBuilder: (_, state) => customTransition(\n                          TransitionType.fade,\n                          state.pageKey,\n                          ProfileDetailsPage(\n                            id: state.pathParameters['id']!,\n                          ),\n                        ),\n                      ),\n                  ],\n",
+  "new": "                    // AnodE: connections is opened from the Data tab on every layout\n                    GoRoute(\n                      name: 'connections',\n                      path: 'connections',\n                      pageBuilder: (_, state) =>\n                          customTransition(TransitionType.slide, state.pageKey, const ConnectionsPage()),\n                    ),\n                  ],\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -96,8 +111,8 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "              ),\n            StatefulShellBranch(\n",
-  "new": "              ),\n            StatefulShellBranch(\n              routes: <GoRoute>[\n                GoRoute(\n                  name: 'data',\n                  path: '/data',\n                  builder: (_, _) => FocusScope(node: branchesScope['data'], child: const RocketDataPage()),\n                ),\n              ],\n            ),\n            StatefulShellBranch(\n"
+  "old": "            if (!isMobileBreakpoint)\n              StatefulShellBranch(\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'connections',\n                    path: '/connections',\n                    builder: (_, _) =>\n                        FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),\n                  ),\n                ],\n              ),\n            StatefulShellBranch(\n",
+  "new": "            StatefulShellBranch(\n              routes: <GoRoute>[\n                GoRoute(\n                  name: 'data',\n                  path: '/data',\n                  builder: (_, _) => FocusScope(node: branchesScope['data'], child: const RocketDataPage()),\n                ),\n              ],\n            ),\n            StatefulShellBranch(\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -183,11 +198,6 @@
   "file": "macos/Runner/Info.plist",
   "old": "\t<key>CFBundleName</key>\n\t<string>$(PRODUCT_NAME)</string>\n\t<key>CFBundlePackageType</key>\n",
   "new": "\t<key>CFBundleName</key>\n\t<string>AnodE</string>\n\t<key>CFBundlePackageType</key>\n"
- },
- {
-  "file": "pubspec.yaml",
-  "old": "publish_to: \"none\"\nversion: 6.0.0+60000\n\n",
-  "new": "publish_to: \"none\"\nversion: 6.0.1+60001\n\n"
  },
  {
   "file": "windows/packaging/exe/make_config.yaml",

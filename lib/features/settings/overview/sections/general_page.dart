@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
 import 'package:hiddify/features/common/general_pref_tiles.dart';
+import 'package:hiddify/features/hotkeys/widget/hotkeys_section.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_mobile.dart';
@@ -27,13 +26,6 @@ class GeneralPage extends HookConsumerWidget {
           const LocalePrefTile(),
           const ThemeModePrefTile(),
           const EnableAnalyticsPrefTile(),
-          SwitchListTile.adaptive(
-            title: Text(t.pages.settings.general.reduceAnimations),
-            subtitle: Text(t.pages.settings.general.reduceAnimationsMsg),
-            secondary: const Icon(Icons.animation_rounded),
-            value: ref.watch(Preferences.reduceAnimations),
-            onChanged: ref.read(Preferences.reduceAnimations.notifier).update,
-          ),
           if (PlatformUtils.isAndroid) ...[
             SwitchListTile.adaptive(
               title: Text(t.pages.settings.general.dynamicNotification),
@@ -46,6 +38,13 @@ class GeneralPage extends HookConsumerWidget {
               secondary: const Icon(Icons.vibration_rounded),
               value: ref.watch(hapticServiceProvider),
               onChanged: ref.read(hapticServiceProvider.notifier).updatePreference,
+            ),
+            SwitchListTile.adaptive(
+              title: Text(t.pages.settings.general.externalControl),
+              subtitle: Text(t.pages.settings.general.externalControlMsg),
+              secondary: const Icon(Icons.app_shortcut_rounded),
+              value: ref.watch(Preferences.externalControl),
+              onChanged: ref.read(Preferences.externalControl.notifier).update,
             ),
           ],
           if (PlatformUtils.isIOS)
@@ -73,6 +72,15 @@ class GeneralPage extends HookConsumerWidget {
               secondary: const Icon(Icons.visibility_off_rounded),
               value: ref.watch(Preferences.silentStart),
               onChanged: ref.read(Preferences.silentStart.notifier).update,
+            ),
+            SwitchListTile.adaptive(
+              title: Text(
+                PlatformUtils.isMacOS ? t.pages.settings.general.keepInDock : t.pages.settings.general.keepInTaskbar,
+              ),
+              subtitle: Text(t.pages.settings.general.keepInDockMsg),
+              secondary: const Icon(Icons.push_pin_rounded),
+              value: ref.watch(Preferences.keepInDock),
+              onChanged: ref.read(Preferences.keepInDock.notifier).update,
             ),
           ],
           if (PlatformUtils.isAndroid) const BatteryOptimizationWidget(),
@@ -124,7 +132,7 @@ class GeneralPage extends HookConsumerWidget {
             digitsOnly: true,
             inputToValue: int.tryParse,
           ),
-          if (Platform.isMacOS || Platform.isIOS || Platform.isWindows)
+          if (PlatformUtils.isMacOS || PlatformUtils.isIOS || PlatformUtils.isWindows)
             SwitchListTile.adaptive(
               title: Text(t.pages.settings.general.useSystemTlsEngine),
               subtitle: Text(t.pages.settings.general.useSystemTlsEngineMsg),
@@ -140,6 +148,8 @@ class GeneralPage extends HookConsumerWidget {
             icon: Icons.policy_rounded,
             presentChoice: (value) => value.present(t),
           ),
+          // last: it has a header of its own, which the tiles after it would seem to be under
+          if (PlatformUtils.isDesktop) const HotkeysSection(),
         ],
       ),
     );

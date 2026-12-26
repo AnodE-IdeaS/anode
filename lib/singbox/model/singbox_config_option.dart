@@ -29,11 +29,26 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     LogLevel? logLevelAfter,
     required bool resolveDestination,
 
-    /// Rejects the QUIC bound for the proxy (`block-quic`), so apps fall back to TCP at once. Null
-    /// while the user leaves it to the profile: then a subscription's `block-quic` header decides.
+    /// Rejects the QUIC bound for the proxy (`block-quic`), so apps fall back to TCP at once. The
+    /// user's switch (ConfigOptions.blockQuic); a subscription's `block-quic: false` header only turns
+    /// it off for its servers (ConfigOptionRepository.keepOwnBlockQuic). Null leaves the core's default.
     bool? blockQuic,
+
+    /// What to do with the TUN connections no app owns (`unowned-tun`, Android).
+    @Default(UnownedTun.off) UnownedTun unownedTun,
+
+    /// Where the traffic no routing rule matches goes (`default-outbound`): the proxy, direct, or blocked.
+    @Default(DefaultOutbound.proxy) DefaultOutbound defaultOutbound,
+
+    /// Uses every network of the device at once: the core spreads the connections to the proxies over
+    /// Wi-Fi, mobile data and Ethernet. `network-bonding` is the core's name for it.
+    // ignore: invalid_annotation_target
+    @JsonKey(name: 'network-bonding') @Default(false) bool combineNetworks,
     required IPv6Mode ipv6Mode,
     required String remoteDnsAddress,
+
+    /// Only [remoteDnsAddress] answers, with no fallback server (`remote-dns-only`).
+    @Default(false) bool remoteDnsOnly,
     required DomainStrategy remoteDnsDomainStrategy,
     required String directDnsAddress,
     required DomainStrategy directDnsDomainStrategy,
@@ -53,6 +68,12 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     /// Off, it routes by ip rules only, which honour the routes other VPNs add. Router mode always
     /// uses it (the core decides).
     @Default(true) bool autoRedirect,
+
+    /// The IPs and CIDR ranges the TUN leaves out of its routes, the user's turned on ones
+    /// (`ConfigOptions.tunExcludeRanges`): the system sends them as if the VPN were off. The core
+    /// ignores them behind the kill switch, and on a Linux TUN without auto redirect, where the
+    /// system's own routes already come first.
+    @Default(<String>[]) List<String> routeExcludeAddress,
     required String connectionTestUrl,
 
     /// Subscription `ipinfo-url` override — custom ipapi-compatible geolocation endpoint.
@@ -65,6 +86,9 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     /// Whether keep top may pick before every proxy is tested (`keep-top-quick`).
     @Default(false) bool keepTopQuick,
 
+    /// Whether keep top ends its pick once `keepTop` proxies answer (`keep-top-first-found`).
+    @Default(false) bool keepTopFirstFound,
+
     /// The countries keep top keeps proxies of (`keep-top-countries`); empty for any.
     @Default(<String>[]) List<String> keepTopCountries,
 
@@ -73,14 +97,44 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     @Default(<String>[]) List<String> keepTopProtocols,
     @Default(<String>[]) List<String> keepTopTransports,
 
+    /// The security of the proxies that run (`keep-top-security`); empty for any.
+    @Default(<String>[]) List<String> keepTopSecurity,
+
+    /// The ping limit keep top keeps proxies within, in milliseconds (`keep-top-max-ping`); 0 for none.
+    @Default(0) int keepTopMaxPing,
+
     /// The profile's proxies keep top keeps loaded whatever their ping (`keep-top-pinned`).
     @Default(<String>[]) List<String> keepTopPinned,
 
     /// The profile's proxies the user chose to run, and only them (`keep-tags`).
     @Default(<String>[]) List<String> keepTags,
+
+    /// The profile's filter (`keep-names`, `drop-names`, `keep-protocols`, `drop-protocols`,
+    /// `keep-countries`, `drop-countries`, `drop-insecure`, `drop-duplicates`): which of its
+    /// proxies run (hiddify-core config.FilteredProxies).
+    @Default(<String>[]) List<String> keepNames,
+    @Default(<String>[]) List<String> dropNames,
+    @Default(<String>[]) List<String> keepProtocols,
+    @Default(<String>[]) List<String> dropProtocols,
+    @Default(<String>[]) List<String> keepCountries,
+    @Default(<String>[]) List<String> dropCountries,
+    @Default(false) bool dropInsecure,
+    @Default(false) bool dropDuplicates,
     @IntervalInSecondsConverter() required Duration urlTestInterval,
+
+    /// Auto select by real speed test (`transfer-check`): off by default, and off with both sizes 0.
+    @Default(SingboxTransferCheckOption()) SingboxTransferCheckOption transferCheck,
     required bool enableClashApi,
     required int clashApiPort,
+
+    /// Whether the core looks for the program of each connection (`find-process`), which the
+    /// connections page shows.
+    @Default(false) bool findProcess,
+
+    /// Whether every Psiphon outbound, the chain hop or the profile's own, waits longer for the
+    /// server of its last tunnel (`psiphon-keep-server`), so the exit IP stays the same after a
+    /// reconnect while that server answers; a reconnect is slower when it does not.
+    @Default(false) bool psiphonKeepServer,
     required bool enableTun,
 
     /// Router mode (`router-mode`): the TUN, for the whole network this Linux device routes.
@@ -98,8 +152,23 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     required bool allowConnectionFromLan,
     required String lanSharingPassword,
     required int lanSharingPort,
+    /// Only these addresses (an IP or a CIDR range) of the local network may use the shared ports
+    /// (`lan-sharing-allowed-ips`); every one when empty.
+    @Default(<String>[]) List<String> lanSharingAllowedIps,
+
+    /// The Wi-Fi networks (SSIDs) the VPN is shared on (`lan-sharing-trusted-wifi`); on any other network
+    /// the shared ports refuse every connection. Every network when empty.
+    @Default(<String>[]) List<String> lanSharingTrustedWifi,
+
+    /// With [lanSharingTrustedWifi] set, whether a wired network (no Wi-Fi) is trusted too.
+    @Default(true) bool lanSharingTrustWired,
     required bool localProxyAuth,
     required bool localProxyInVpn,
+
+    /// The app's own port into the core in VPN mode, always asking for [appProxySecret] (see
+    /// appProxyProvider): Android leaves the app outside its VPN. 0: none.
+    @Default(0) int appProxyPort,
+    @Default('') String appProxySecret,
     required bool enableFakeDns,
     // required bool enableDnsRouting,
     required bool independentDnsCache,
@@ -110,6 +179,15 @@ abstract class SingboxConfigOption with _$SingboxConfigOption {
     required SingboxExtraSecurityOption extraSecurity,
     required SingboxUnblockerOption unblocker,
   }) = _SingboxConfigOption;
+
+  /// The mode of the chain hop the core runs: the unblocker's or the extra security's, by
+  /// [chainStatus]; null while the chain is off. Both modes are always sent, but the core builds
+  /// only the hop [chainStatus] names, so only its consent is needed.
+  ChainMode? get chainModeInUse => switch (chainStatus) {
+    ChainStatus.off => null,
+    ChainStatus.extraSecurity => ChainMode.fromKey(extraSecurity.mode),
+    ChainStatus.unblocker => ChainMode.fromKey(unblocker.mode),
+  };
 
   String format() {
     const encoder = JsonEncoder.withIndent('  ');
@@ -188,6 +266,8 @@ abstract class SingboxWarpMasqueOption with _$SingboxWarpMasqueOption {
     @Default(0) int udpKeepalive,
     @Default(0) int udpInitialPacketSize,
     @Default(0) int reconnectDelay,
+    // for a network that blocks QUIC with a connection ID; Cloudflare ends some connections without one
+    @Default(false) bool disableConnectionId,
     @Default(false) bool tlsInsecure,
     @Default(false) bool tlsFragment,
     // milliseconds
@@ -279,7 +359,11 @@ abstract class SingboxUnblockerWarpOption with _$SingboxUnblockerWarpOption {
 @freezed
 abstract class SingboxExtraSecurityPsiphonOption with _$SingboxExtraSecurityPsiphonOption {
   @JsonSerializable(fieldRename: FieldRename.kebab)
-  const factory SingboxExtraSecurityPsiphonOption({required PsiphonRegion region, required String conduitPairingId}) =
+  const factory SingboxExtraSecurityPsiphonOption({
+    required PsiphonRegion region,
+    required PsiphonProtocolMode protocolMode,
+    required String oslRootUrl,
+  }) =
       _SingboxExtraSecurityPsiphonOption;
 
   factory SingboxExtraSecurityPsiphonOption.fromJson(Map<String, dynamic> json) =>
@@ -289,7 +373,13 @@ abstract class SingboxExtraSecurityPsiphonOption with _$SingboxExtraSecurityPsip
 @freezed
 abstract class SingboxUnblockerPsiphonOption with _$SingboxUnblockerPsiphonOption {
   @JsonSerializable(fieldRename: FieldRename.kebab)
-  const factory SingboxUnblockerPsiphonOption({required PsiphonRegion region, required String conduitPairingId}) =
+  const factory SingboxUnblockerPsiphonOption({
+    required PsiphonRegion region,
+    required PsiphonProtocolMode protocolMode,
+    required String conduitPairingId,
+    required String oslRootUrl,
+    required bool beastMode,
+  }) =
       _SingboxUnblockerPsiphonOption;
 
   factory SingboxUnblockerPsiphonOption.fromJson(Map<String, dynamic> json) =>
@@ -299,7 +389,12 @@ abstract class SingboxUnblockerPsiphonOption with _$SingboxUnblockerPsiphonOptio
 @freezed
 abstract class SingboxExtraSecurityProfileOption with _$SingboxExtraSecurityProfileOption {
   @JsonSerializable(fieldRename: FieldRename.kebab)
-  const factory SingboxExtraSecurityProfileOption({required String? id}) = _SingboxExtraSecurityProfileOption;
+  const factory SingboxExtraSecurityProfileOption({
+    required String? id,
+    // the profile's config, put in only as the options are sent to the core: a privileged engine
+    // (desktop service, macOS extension) cannot read the app's configs folder
+    @JsonKey(includeIfNull: false) String? content,
+  }) = _SingboxExtraSecurityProfileOption;
 
   factory SingboxExtraSecurityProfileOption.fromJson(Map<String, dynamic> json) =>
       _$SingboxExtraSecurityProfileOptionFromJson(json);
@@ -308,7 +403,11 @@ abstract class SingboxExtraSecurityProfileOption with _$SingboxExtraSecurityProf
 @freezed
 abstract class SingboxUnblockerProfileOption with _$SingboxUnblockerProfileOption {
   @JsonSerializable(fieldRename: FieldRename.kebab)
-  const factory SingboxUnblockerProfileOption({required String? id}) = _SingboxUnblockerProfileOption;
+  const factory SingboxUnblockerProfileOption({
+    required String? id,
+    // see [SingboxExtraSecurityProfileOption.content]
+    @JsonKey(includeIfNull: false) String? content,
+  }) = _SingboxUnblockerProfileOption;
 
   factory SingboxUnblockerProfileOption.fromJson(Map<String, dynamic> json) =>
       _$SingboxUnblockerProfileOptionFromJson(json);
@@ -327,6 +426,22 @@ abstract class SingboxUnblockerProfileOption with _$SingboxUnblockerProfileOptio
 //   factory SingboxMuxOption.fromJson(Map<String, dynamic> json) => _$SingboxMuxOptionFromJson(json);
 // }
 
+/// The core's `transfer-check`: after each test of the servers, the fastest few of each automatic
+/// group must carry an upload of [uploadBytes] and a download of [downloadBytes] (0: that direction
+/// is not tested); one that fails is picked only when nothing else works.
+@freezed
+abstract class SingboxTransferCheckOption with _$SingboxTransferCheckOption {
+  @JsonSerializable(fieldRename: FieldRename.kebab)
+  const factory SingboxTransferCheckOption({
+    @Default(false) bool enable,
+    @Default(0) int uploadBytes,
+    @Default(0) int downloadBytes,
+  }) = _SingboxTransferCheckOption;
+
+  factory SingboxTransferCheckOption.fromJson(Map<String, dynamic> json) =>
+      _$SingboxTransferCheckOptionFromJson(json);
+}
+
 @freezed
 abstract class SingboxTlsTricks with _$SingboxTlsTricks {
   @JsonSerializable(fieldRename: FieldRename.kebab)
@@ -337,6 +452,13 @@ abstract class SingboxTlsTricks with _$SingboxTlsTricks {
     required bool mixedSniCase,
     required bool enablePadding,
     @OptionalRangeJsonConverter() required OptionalRange paddingSize,
+    // an allowed SNI sent in a fake ClientHello before the real one (hiddify-core tls-tricks.spoof-sni);
+    // the core uses it only where it can send it: raw packets (administrator/root), or fake-ttl on Linux
+    // and Android
+    @Default("") String spoofSni,
+    @Default("wrong-sequence") String spoofMethod,
+    // the TTL of the fake with fake-ttl; 0 is the core's default
+    @Default(0) int spoofTtl,
   }) = _SingboxTlsTricks;
 
   factory SingboxTlsTricks.fromJson(Map<String, dynamic> json) => _$SingboxTlsTricksFromJson(json);

@@ -5,11 +5,14 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
 import 'package:hiddify/features/profile/details/profile_details_state.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
+import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -31,6 +34,7 @@ class ProfileDetailsNotifier extends _$ProfileDetailsNotifier with AppLogger {
       }
       return prof;
     });
+    _savedOverride = prof.profileOverride();
     // The page opens at once with the profile; only the editor waits for the config.
     var disposed = false;
     ref.onDispose(() => disposed = true);
@@ -93,6 +97,20 @@ class ProfileDetailsNotifier extends _$ProfileDetailsNotifier with AppLogger {
     }
   }
 
+  /// What the profile makes the core do (keep top, its filter), as last saved, to tell when a save
+  /// changed it.
+  String _savedOverride = '';
+
+  /// Applies [profile]'s keep top and filter at once when they changed and the profile is the active
+  /// one: the core reads them each time it builds the config, which a save alone does not make it do.
+  Future<void> _applyFilter(ProfileEntity profile) async {
+    final override = profile.profileOverride();
+    if (override == _savedOverride) return;
+    _savedOverride = override;
+    final active = await ref.read(activeProfileProvider.future);
+    if (active?.id == profile.id) await ref.read(connectionNotifierProvider.notifier).reconnect(profile);
+  }
+
   Future<bool> save() async {
     bool success = false;
     if (state case AsyncData(:final value)) {
@@ -119,6 +137,7 @@ class ProfileDetailsNotifier extends _$ProfileDetailsNotifier with AppLogger {
             );
           }) ??
           false;
+      if (success) await _applyFilter(value.profile);
     }
     return success;
   }
@@ -132,12 +151,7 @@ EditableConfig _editableConfig(String content) {
     final List<Map<String, dynamic>> outbounds = [];
     if (jsonObject is Map<String, dynamic> && jsonObject['outbounds'] is List) {
       for (final outbound in jsonObject['outbounds'] as List<dynamic>) {
-        if (outbound is Map<String, dynamic> &&
-            outbound['type'] != null &&
-            !['selector', 'urltest', 'dns', 'block'].contains(outbound['type']) &&
-            !['direct', 'bypass', 'direct-fragment'].contains(outbound['tag'])) {
-          outbounds.add(outbound);
-        }
+        if (outbound is Map<String, dynamic> && isEditableOutbound(outbound)) outbounds.add(outbound);
       }
     }
     // ignore: avoid_dynamic_calls

@@ -27,11 +27,25 @@ ServiceBrand serviceBrand(Translations t, String id) {
     'grok' => (name: 'Grok', icon: Icons.bolt_rounded, color: const Color(0xFF8E8E93)),
     'copilot' => (name: 'Copilot', icon: Icons.assistant_outlined, color: const Color(0xFF7B61FF)),
     'antigravity' => (name: 'Antigravity', icon: Icons.rocket_launch_outlined, color: const Color(0xFF34A853)),
+    'notebooklm' => (
+      name: 'Gemini Notebook (NotebookLM)',
+      icon: Icons.menu_book_outlined,
+      color: const Color(0xFF4285F4),
+    ),
+    'qwen' => (name: 'Qwen', icon: Icons.forum_outlined, color: const Color(0xFF615CED)),
+    'meta_ai' => (name: 'Meta AI (Muse)', icon: Icons.all_inclusive_rounded, color: const Color(0xFF0668E1)),
     'netflix' => (name: 'Netflix', icon: Icons.movie_outlined, color: const Color(0xFFE50914)),
     'youtube_premium' => (name: 'YouTube Premium', icon: Icons.smart_display_outlined, color: const Color(0xFFFF0000)),
+    'youtube_music' => (
+      name: 'YouTube Music Premium',
+      icon: Icons.library_music_outlined,
+      color: const Color(0xFFFF0000),
+    ),
     'spotify' => (name: 'Spotify', icon: Icons.music_note_rounded, color: const Color(0xFF1DB954)),
     'prime_video' => (name: 'Prime Video', icon: Icons.live_tv_rounded, color: const Color(0xFF00A8E1)),
     'tiktok' => (name: 'TikTok', icon: Icons.music_video_outlined, color: const Color(0xFF25F4EE)),
+    'discord' => (name: 'Discord', icon: Icons.headset_mic_outlined, color: const Color(0xFF5865F2)),
+    'telegram' => (name: 'Telegram', icon: Icons.telegram, color: const Color(0xFF26A5E4)),
     'google_search' => (name: names.googleSearch, icon: Icons.search_rounded, color: const Color(0xFF4285F4)),
     'wikipedia_editing' => (
       name: names.wikipediaEditing,
@@ -39,6 +53,11 @@ ServiceBrand serviceBrand(Translations t, String id) {
       color: const Color(0xFF9E9E9E),
     ),
     'steam' => (name: names.steam, icon: Icons.sports_esports_outlined, color: const Color(0xFF66C0F4)),
+    'playstation' => (
+      name: 'PlayStation Network',
+      icon: Icons.videogame_asset_outlined,
+      color: const Color(0xFF0070D1),
+    ),
     'ip_type' => (name: names.ipType, icon: Icons.dns_outlined, color: const Color(0xFF9E9E9E)),
     _ => (name: id, icon: Icons.public_rounded, color: const Color(0xFF9E9E9E)),
   };
@@ -55,14 +74,21 @@ String serviceAbout(Translations t, ServiceCheckResult result) {
     'grok' => about.grok,
     'copilot' => about.copilot,
     'antigravity' => about.antigravity,
+    'notebooklm' => about.notebooklm,
+    'qwen' => about.qwen,
+    'meta_ai' => about.metaAi,
     'netflix' => about.netflix,
     'youtube_premium' => about.youtubePremium,
+    'youtube_music' => about.youtubeMusic,
     'spotify' => about.spotify,
     'prime_video' => about.primeVideo,
     'tiktok' => about.tiktok,
+    'discord' => about.discord,
+    'telegram' => about.telegram,
     'google_search' => about.googleSearch,
     'wikipedia_editing' => about.wikipediaEditing,
     'steam' => about.steam,
+    'playstation' => about.playstation,
     'ip_type' => about.ipType,
     _ => result.about,
   };
@@ -71,7 +97,15 @@ String serviceAbout(Translations t, ServiceCheckResult result) {
 final _googlePlaces = RegExp(r'^Google places the address in ([A-Z]{2})$');
 
 /// The services that go by the country of the address the services see.
-const _byAddress = {'gemini', 'antigravity', 'ip_type'};
+const _byAddress = {'gemini', 'antigravity', 'notebooklm', 'qwen', 'meta_ai', 'discord', 'telegram', 'ip_type'};
+
+/// Whether [result] went by the country of the address: the services of [_byAddress], and TikTok
+/// when its page told no region (it is blocked only by the address's country).
+bool _goesByAddress(ServiceCheckResult result) =>
+    _byAddress.contains(result.id) ||
+    (result.id == 'tiktok' &&
+        (result.detail == 'the page tells no region: the country of the address' ||
+            result.detail == 'not offered in this region'));
 
 /// The core's detail of a verdict, in the app's language where the app knows it.
 String serviceDetail(Translations t, String detail) {
@@ -84,6 +118,9 @@ String serviceDetail(Translations t, String detail) {
     'editing blocked' => details.editingBlocked,
     'Cloudflare asks the browser to prove it is a person' => details.challenge,
     'the Premium page offers no plan and gives no reason' => details.noPlan,
+    'the page tells no region: the country of the address' => details.addressCountry,
+    'the apps connect, but t.me does not open' => details.telegramAppsOnly,
+    "t.me opens, but Telegram's server does not answer the apps" => details.telegramSiteOnly,
     'not offered in this region' ||
     'not available' ||
     'unsupported country' ||
@@ -308,7 +345,7 @@ class ServiceCheckDetails extends ConsumerWidget {
           minChildSize: .4,
           builder: (context, controller) => ServiceCheckDetails(
             result,
-            address: _byAddress.contains(result.id) ? address : null,
+            address: _goesByAddress(result) ? address : null,
             controller: controller,
           ),
         ),
@@ -397,7 +434,7 @@ class ServiceCheckDetails extends ConsumerWidget {
             FilledButton.tonalIcon(
               onPressed: () async {
                 copy();
-                await openServiceRequestBot(ref);
+                await openServiceRequestBot(ref, service: result.id);
               },
               icon: const Icon(Icons.flag_outlined, size: 18),
               label: Text(sheet.report),
@@ -472,7 +509,7 @@ class _StepCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SelectableText('GET ${step.url}', style: mono?.copyWith(fontWeight: FontWeight.w600)),
+          SelectableText('${_method(step)} ${step.url}', style: mono?.copyWith(fontWeight: FontWeight.w600)),
           const Gap(6),
           Wrap(
             spacing: 6,
@@ -514,6 +551,9 @@ class _StepCard extends ConsumerWidget {
   }
 }
 
+/// The step's HTTP method; a core from before it was told made only GET requests.
+String _method(ServiceCheckStep step) => step.method.isEmpty ? 'GET' : step.method;
+
 String _size(int bytes) => switch (bytes) {
   < 1024 => '$bytes B',
   < 1024 * 1024 => '${(bytes / 1024).toStringAsFixed(1)} KB',
@@ -527,7 +567,7 @@ String serviceCheckText(Translations t, ServiceCheckResult result) {
   final lines = <String>['${serviceBrand(t, result.id).name} (${result.id}): ${result.status.name}$region$detail'];
   for (final step in result.steps) {
     lines.add(
-      'GET ${step.url} → ${step.code == 0 ? 'no answer' : step.code} · ${step.durationMs} ms · ${step.size} B'
+      '${_method(step)} ${step.url} → ${step.code == 0 ? 'no answer' : step.code} · ${step.durationMs} ms · ${step.size} B'
       '${step.server.isEmpty ? '' : ' · ${step.server}'}',
     );
     for (final hop in step.redirects) {
@@ -544,8 +584,9 @@ String serviceCheckText(Translations t, ServiceCheckResult result) {
 }
 
 /// Opens the issues bot in Telegram for a service request (`t=s`): a service to add to the check,
-/// or a verdict that looks wrong.
-Future<bool> openServiceRequestBot(WidgetRef ref) async {
+/// or, with [service], a verdict of it that looks wrong: the bot then knows the service, and the
+/// check's details are on the clipboard.
+Future<bool> openServiceRequestBot(WidgetRef ref, {String? service}) async {
   // every ref read before the first await: the sheet can be closed while it waits
   final infoFuture = ref.read(appInfoProvider.future);
   final tvFuture = ref.read(isAndroidTvProvider.future);
@@ -557,18 +598,31 @@ Future<bool> openServiceRequestBot(WidgetRef ref) async {
     language: language,
     tv: await tvFuture,
     release: info.release,
+    service: service,
   );
   return UriUtils.tryLaunch(link);
 }
 
 /// The button that asks for another service through the issues bot.
 class ServiceRequestButton extends ConsumerWidget {
-  const ServiceRequestButton({super.key});
+  const ServiceRequestButton({super.key, this.iconOnly = false});
+
+  /// Only the icon, the text as its tooltip: for a row too narrow for the label.
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    if (iconOnly) {
+      return IconButton(
+        tooltip: t.dialogs.serviceCheck.request,
+        visualDensity: VisualDensity.compact,
+        onPressed: () => openServiceRequestBot(ref),
+        icon: const Icon(Icons.add_comment_outlined, size: 20),
+      );
+    }
     return TextButton.icon(
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
       onPressed: () => openServiceRequestBot(ref),
       icon: const Icon(Icons.add_comment_outlined, size: 18),
       label: Text(t.dialogs.serviceCheck.request),

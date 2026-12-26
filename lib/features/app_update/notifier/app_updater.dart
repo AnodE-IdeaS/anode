@@ -1,4 +1,3 @@
-import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -6,10 +5,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
+import 'package:hiddify/core/http_client/github_download.dart';
 import 'package:hiddify/core/http_client/http_client_provider.dart';
 import 'package:hiddify/features/app_update/model/install_kind.dart';
 import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
 import 'package:hiddify/features/window/notifier/window_notifier.dart';
+import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
+import 'package:hiddify/utils/native_abi.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -36,9 +39,19 @@ class AppUpdaterDownloading extends AppUpdaterState {
   final double? progress;
 }
 
-/// The installer runs; on desktop the app quits for it.
+/// The installer runs, or a file downloaded before is checked for it; on desktop the app quits
+/// for the installer.
 class AppUpdaterInstalling extends AppUpdaterState {
   const AppUpdaterInstalling();
+}
+
+/// The update is downloaded and its installer starts without downloading it again: the installer
+/// was closed without installing, the app was in the background when the download ended (Android
+/// does not let an app there open it), or the dialog found the file of this release downloaded
+/// before. Installing [file] checks its SHA-256 first.
+class AppUpdaterReady extends AppUpdaterState {
+  const AppUpdaterReady(this.file);
+  final File file;
 }
 
 /// Android asks the user to let this app install apps first; the settings page is open. [file] is
@@ -56,6 +69,10 @@ class AppUpdaterFailed extends AppUpdaterState {
 /// Downloads the update for this install and starts its installer: the APK for the device, the
 /// Windows setup, the AppImage (which takes the running one's place), the Debian package or the
 /// macOS disk image. Other installs, and a release without the file, open the release page.
+///
+/// A download that breaks is continued by the next one: the core keeps what came beside the file
+/// (`<file>.part`) and asks the server only for the rest. Each release has a folder named by its
+/// SHA-256, so only the same file is continued, and the folders of other releases are removed.
 @Riverpod(keepAlive: true)
 class AppUpdater extends _$AppUpdater with AppLogger {
   static const _platform = MethodChannel('com.hiddify.app/platform');
@@ -65,7 +82,7 @@ class AppUpdater extends _$AppUpdater with AppLogger {
 
   @override
   AppUpdaterState build() {
-    ref.onDispose(_stopWaitingForPermission);
+    ref.onDispose(_stopWaitingForResume);
     return const AppUpdaterIdle();
   }
 
@@ -78,14 +95,18 @@ class AppUpdater extends _$AppUpdater with AppLogger {
       return true;
     }
     final kind = ref.read(installKindProvider);
-    final abis = kind == InstallKind.androidApk ? await _supportedAbis() : const <String>[];
-    final asset = kind.installsItself
-        ? kind.assetIn(release, abis: abis, arm64: Abi.current() == Abi.linuxArm64)
-        : null;
-    if (asset == null) return false;
+    // busy before the first await: a second tap meanwhile must not start a second download (both
+    // writing the same .part) or a second installer
+    final before = state;
+    state = before is AppUpdaterReady ? const AppUpdaterInstalling() : const AppUpdaterDownloading(null);
     try {
-      state = const AppUpdaterDownloading(null);
-      final file = await _download(asset);
+      final asset = await _assetFor(kind, release);
+      if (asset == null) {
+        state = before;
+        return false;
+      }
+      _stopWaitingForResume();
+      final file = await _download(kind, asset);
       state = const AppUpdaterInstalling();
       await _install(kind, file);
       return true;
@@ -100,10 +121,30 @@ class AppUpdater extends _$AppUpdater with AppLogger {
     }
   }
 
+  /// Shows [release] as ready to install when its file was downloaded whole before, e.g. by a run
+  /// of the app that the system ended since. Only its size is checked here; its SHA-256 when the
+  /// user installs it.
+  Future<void> findDownloaded(RemoteVersionEntity release) async {
+    if (state is! AppUpdaterIdle && state is! AppUpdaterReady) return;
+    final kind = ref.read(installKindProvider);
+    final asset = await _assetFor(kind, release);
+    final file = asset == null || _digestOf(asset) == null ? null : await _fileFor(kind, asset);
+    // ready from an earlier release (its installer was opened and closed): not this release's
+    // file, whose folder is named by its own SHA-256
+    if (state case AppUpdaterReady(file: final ready) when ready.path != file?.path) reset();
+    if (asset == null || file == null) return;
+    try {
+      if (!file.existsSync() || (asset.size > 0 && await file.length() != asset.size)) return;
+    } on FileSystemException {
+      return;
+    }
+    if (state is AppUpdaterIdle) state = AppUpdaterReady(file);
+  }
+
   void cancel() => _cancel?.cancel();
 
   void reset() {
-    _stopWaitingForPermission();
+    _stopWaitingForResume();
     state = const AppUpdaterIdle();
   }
 
@@ -119,51 +160,125 @@ class AppUpdater extends _$AppUpdater with AppLogger {
 
   /// Back from the settings page with the permission given, the installer starts by itself.
   void _waitForPermission(File file) {
-    _stopWaitingForPermission();
+    _stopWaitingForResume();
     _resumeListener = AppLifecycleListener(
       onResume: () async {
-        if (state is! AppUpdaterNeedsPermission) return _stopWaitingForPermission();
+        if (state is! AppUpdaterNeedsPermission) return _stopWaitingForResume();
         final allowed = await _platform.invokeMethod<bool>('can_install_apks').catchError((_) => false);
         if (allowed != true || state is! AppUpdaterNeedsPermission) return;
-        _stopWaitingForPermission();
+        _stopWaitingForResume();
         await _retryInstall(file);
       },
     );
   }
 
-  void _stopWaitingForPermission() {
+  /// The download ended while the app was in the background, where Android does not open the
+  /// installer for it: the call seemed to work, and the dialog offered "Update now" again
+  /// (hiddify-app#2956). The installer opens when the user comes back.
+  void _installOnResume(File file) {
+    _stopWaitingForResume();
+    state = AppUpdaterReady(file);
+    _resumeListener = AppLifecycleListener(
+      onResume: () async {
+        _stopWaitingForResume();
+        if (state case AppUpdaterReady(file: final ready) when ready.path == file.path && file.existsSync()) {
+          await _retryInstall(file);
+        }
+      },
+    );
+  }
+
+  void _stopWaitingForResume() {
     _resumeListener?.dispose();
     _resumeListener = null;
   }
 
-  Future<File> _download(ReleaseAsset asset) async {
+  Future<ReleaseAsset?> _assetFor(InstallKind kind, RemoteVersionEntity release) async {
+    if (!kind.installsItself) return null;
+    final abis = kind == InstallKind.androidApk ? await _supportedAbis() : const <String>[];
+    return kind.assetIn(release, abis: abis, arm64: isLinuxArm64);
+  }
+
+  static String? _digestOf(ReleaseAsset asset) {
     final digest = asset.digest;
-    if (digest == null || digest.length != 71 || !RegExp(r'^sha256:[0-9a-fA-F]{64}$').hasMatch(digest)) {
+    if (digest == null || digest.length != 71 || !RegExp(r'^sha256:[0-9a-fA-F]{64}$').hasMatch(digest)) return null;
+    return digest;
+  }
+
+  /// Where [asset] is downloaded: in a folder named by its SHA-256, inside an `updates` folder only
+  /// this app uses, since the downloads of other releases are removed from it. On Android in the
+  /// app's cache, which the installer may read (res/xml/update_paths.xml); elsewhere in the app's
+  /// own cache folder, not the system's temp folder, which other apps and users share (`/tmp` on
+  /// Linux).
+  static Future<File> _fileFor(InstallKind kind, ReleaseAsset asset) async {
+    final cache = kind == InstallKind.androidApk ? await getTemporaryDirectory() : await getApplicationCacheDirectory();
+    final updates = p.join(cache.path, 'updates');
+    return File(p.join(updates, _digestOf(asset)!.substring(7).toLowerCase(), asset.name));
+  }
+
+  /// Removes what is beside [directory]: the downloads of other releases, whole or broken.
+  static Future<void> _removeOtherDownloads(Directory directory) async {
+    try {
+      await for (final entry in directory.parent.list()) {
+        if (!p.equals(entry.path, directory.path)) await entry.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // what can not go now goes with the next download
+    }
+  }
+
+  Future<File> _download(InstallKind kind, ReleaseAsset asset) async {
+    final digest = _digestOf(asset);
+    if (digest == null) {
       throw StateError('${asset.name}: the release has no valid SHA-256 digest; the update was not downloaded.');
     }
-    // on Android the cache, which the installer may read (res/xml/update_paths.xml)
-    final directory = Directory(p.join((await getTemporaryDirectory()).path, 'updates'));
-    await directory.create(recursive: true);
-    final file = File(p.join(directory.path, asset.name));
+    final file = await _fileFor(kind, asset);
+    await file.parent.create(recursive: true);
+    await _removeOtherDownloads(file.parent);
     if (file.existsSync()) {
-      // a download the installer did not take yet, e.g. while the user gave the permission
+      // downloaded before and not installed yet: checked, not downloaded again
+      state = const AppUpdaterInstalling();
       if (await _matches(file, asset.size, digest)) return file;
       await file.delete();
     }
-    _cancel = CancelToken();
-    await ref
-        .read(httpClientProvider)
-        .download(
-          asset.url,
-          file.path,
-          cancelToken: _cancel,
-          onReceiveProgress: (received, total) {
-            final size = total > 0 ? total : asset.size;
-            state = AppUpdaterDownloading(size > 0 ? (received / size).clamp(0, 1) : null);
-          },
-        );
+    state = const AppUpdaterDownloading(null);
+    final cancel = _cancel = CancelToken();
+    // in the core, which tries a mirror (the user's GitHub proxy) where GitHub is blocked, and
+    // continues what an earlier download left
+    final DownloadFileProgress result;
+    try {
+      result = await ref
+          .read(hiddifyCoreServiceProvider)
+          .downloadFile(
+            asset.url,
+            file.path,
+            userAgent: ref.read(httpClientProvider).userAgent,
+            cancel: cancel.whenCancel.then((_) {}),
+            onProgress: (received, total) {
+              final size = total > 0 ? total : asset.size;
+              state = AppUpdaterDownloading(size > 0 ? (received / size).clamp(0, 1) : null);
+            },
+          );
+    } catch (_) {
+      // the call ends with a gRPC cancel; the user's cancel is told as before
+      if (cancel.cancelError case final cancellation?) throw cancellation;
+      rethrow;
+    }
+    if (cancel.cancelError case final cancellation?) throw cancellation;
+    if (result.error != FetchUrlError.FETCH_URL_ERROR_NONE || result.statusCode < 200 || result.statusCode > 299) {
+      final detail = result.error == FetchUrlError.FETCH_URL_ERROR_NONE
+          ? 'HTTP ${result.statusCode}'
+          : '${result.error.name}: ${result.errorDetail}';
+      // no answer at all, or a refusal or server error after the mirrors: GitHub is blocked here
+      final code = result.statusCode;
+      if (result.error != FetchUrlError.FETCH_URL_ERROR_NONE || code == 403 || code == 429 || code == 451 || code >= 500) {
+        throw GithubUnreachable(detail);
+      }
+      throw Exception('${asset.name}: $detail');
+    }
     final length = await file.length();
     if (asset.size > 0 && length != asset.size) {
+      await file.delete();
       throw Exception("${asset.name}: got $length of ${asset.size} bytes");
     }
     // Stream the artifact so verifying an AppImage/APK does not load it all into memory.
@@ -189,13 +304,18 @@ class AppUpdater extends _$AppUpdater with AppLogger {
   Future<void> _install(InstallKind kind, File file) async {
     switch (kind) {
       case InstallKind.androidApk:
+        if (WidgetsBinding.instance.lifecycleState case final lifecycle?
+            when lifecycle != AppLifecycleState.resumed && lifecycle != AppLifecycleState.inactive) {
+          return _installOnResume(file);
+        }
         final started = await _platform.invokeMethod<String>('install_apk', file.path);
         if (started == 'store') throw StateError("Google Play installed this copy; it updates it.");
         if (started == 'permission') {
           state = AppUpdaterNeedsPermission(file);
           _waitForPermission(file);
         } else {
-          state = const AppUpdaterIdle();
+          // closed without installing, the installer opens again from here, without a download
+          state = AppUpdaterReady(file);
         }
       case InstallKind.windowsSetup:
         // the setup closes the app itself (CloseApplications=force) and installs over it
@@ -212,10 +332,10 @@ class AppUpdater extends _$AppUpdater with AppLogger {
         await _quit();
       case InstallKind.linuxDeb:
         await Process.start('xdg-open', [file.path], mode: ProcessStartMode.detached);
-        state = const AppUpdaterIdle();
+        state = AppUpdaterReady(file);
       case InstallKind.macOS:
         await Process.start('open', [file.path], mode: ProcessStartMode.detached);
-        state = const AppUpdaterIdle();
+        state = AppUpdaterReady(file);
       case InstallKind.store || InstallKind.windowsPortable || InstallKind.linuxOther:
         throw StateError("$kind does not install itself");
     }

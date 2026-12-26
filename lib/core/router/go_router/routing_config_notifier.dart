@@ -9,12 +9,15 @@ import 'package:hiddify/core/router/go_router/helper/custom_transition.dart';
 import 'package:hiddify/core/router/go_router/refresh_listenable.dart';
 import 'package:hiddify/features/about/widget/about_page.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_list_page.dart';
+import 'package:hiddify/features/connections/widget/connections_page.dart';
+import 'package:hiddify/features/filternet/widget/filternet_report_page.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/home_widget/home_widget_links.dart';
 import 'package:hiddify/features/intro/widget/intro_page.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_page.dart';
 import 'package:hiddify/features/leak_test/widget/leak_test_page.dart';
 import 'package:hiddify/features/log/overview/logs_page.dart';
+import 'package:hiddify/features/network_check/widget/network_check_page.dart';
 import 'package:hiddify/features/profile/details/profile_details_page.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_page.dart';
@@ -23,6 +26,7 @@ import 'package:hiddify/features/route_rules/notifier/rule_notifier.dart';
 import 'package:hiddify/features/route_rules/overview/generic_list_page.dart';
 import 'package:hiddify/features/route_rules/overview/package_names_page.dart';
 import 'package:hiddify/features/route_rules/overview/rule_page.dart';
+import 'package:hiddify/features/settings/overview/sections/advanced_page.dart';
 import 'package:hiddify/features/settings/overview/sections/chain_options_page.dart';
 import 'package:hiddify/features/settings/overview/sections/dns_options_page.dart';
 import 'package:hiddify/features/settings/overview/sections/general_page.dart';
@@ -42,6 +46,7 @@ part 'routing_config_notifier.g.dart';
 final branchesScope = <String, FocusScopeNode>{
   'home': FocusScopeNode(),
   'profiles': FocusScopeNode(),
+  'connections': FocusScopeNode(),
   'settings': FocusScopeNode(),
   'logs': FocusScopeNode(),
   'about': FocusScopeNode(),
@@ -54,11 +59,11 @@ final loadingConfig = RoutingConfig(
 
 String getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => isMobileBreakpoint
     ? ['home', 'settings'][index]
-    : ['home', if (showProfilesAction) 'profiles', 'settings', 'logs', 'about'][index];
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'][index];
 
 int getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => isMobileBreakpoint
     ? ['home', 'settings'].indexOf(name)
-    : ['home', if (showProfilesAction) 'profiles', 'settings', 'logs', 'about'].indexOf(name);
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'].indexOf(name);
 
 @Riverpod(keepAlive: true)
 class RoutingConfigNotifier extends _$RoutingConfigNotifier {
@@ -148,6 +153,20 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                       pageBuilder: (_, state) =>
                           customTransition(TransitionType.slide, state.pageKey, const LeakTestPage()),
                     ),
+                    GoRoute(
+                      name: 'networkCheck',
+                      path: 'network-check',
+                      pageBuilder: (_, state) =>
+                          customTransition(TransitionType.slide, state.pageKey, const NetworkCheckPage()),
+                    ),
+                    // on a phone the home page's button opens it; wider, it is in the side menu
+                    if (isMobileBreakpoint)
+                      GoRoute(
+                        name: 'connections',
+                        path: 'connections',
+                        pageBuilder: (_, state) =>
+                            customTransition(TransitionType.slide, state.pageKey, const ConnectionsPage()),
+                      ),
                     if (isMobileBreakpoint)
                       GoRoute(
                         name: 'profileDetails',
@@ -155,7 +174,9 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                         pageBuilder: (_, state) => customTransition(
                           TransitionType.fade,
                           state.pageKey,
-                          ProfileDetailsPage(id: state.pathParameters['id']!),
+                          ProfileDetailsPage(
+                            id: state.pathParameters['id']!,
+                          ),
                         ),
                       ),
                   ],
@@ -176,10 +197,23 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                         pageBuilder: (_, state) => customTransition(
                           TransitionType.fade,
                           state.pageKey,
-                          ProfileDetailsPage(id: state.pathParameters['id']!),
+                          ProfileDetailsPage(
+                            id: state.pathParameters['id']!,
+                          ),
                         ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            if (!isMobileBreakpoint)
+              StatefulShellBranch(
+                routes: <GoRoute>[
+                  GoRoute(
+                    name: 'connections',
+                    path: '/connections',
+                    builder: (_, _) =>
+                        FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),
                   ),
                 ],
               ),
@@ -259,6 +293,14 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                             ),
                           ],
                         ),
+                        // the connections page, whose search box tests a site's route; here at any
+                        // width, so back returns to the rules
+                        GoRoute(
+                          name: 'routeTest',
+                          path: 'route-test',
+                          pageBuilder: (_, state) =>
+                              customTransition(TransitionType.slide, state.pageKey, const ConnectionsPage()),
+                        ),
                         GoRoute(
                           name: 'appList',
                           path: 'app-list',
@@ -284,6 +326,20 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                       path: 'tls-tricks',
                       pageBuilder: (_, state) =>
                           customTransition(TransitionType.slide, state.pageKey, const TlsTricksPage()),
+                    ),
+                    GoRoute(
+                      name: 'advanced',
+                      path: 'advanced',
+                      pageBuilder: (_, state) =>
+                          customTransition(TransitionType.slide, state.pageKey, const AdvancedPage()),
+                      routes: <GoRoute>[
+                        GoRoute(
+                          name: 'filternet',
+                          path: 'filternet',
+                          pageBuilder: (_, state) =>
+                              customTransition(TransitionType.slide, state.pageKey, const FilternetReportPage()),
+                        ),
+                      ],
                     ),
                     GoRoute(
                       name: 'subscriptionOptions',

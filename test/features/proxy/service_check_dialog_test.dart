@@ -144,6 +144,54 @@ void main() {
     expect(find.text(sheet.noAnswer), findsOneWidget);
   });
 
+  testWidgets('Telegram tells which half works, and shows its POST', (tester) async {
+    final t = await show(tester);
+    final strings = t.dialogs.serviceCheck;
+    final telegram = ServiceCheckResult(
+      id: 'telegram',
+      category: ServiceCategory.SERVICE_CATEGORY_SOCIAL,
+      status: ServiceStatus.SERVICE_STATUS_PARTIAL,
+      detail: 'the apps connect, but t.me does not open',
+      steps: [
+        ServiceCheckStep(method: 'POST', url: 'http://149.154.167.50:443/api', code: 200, found: ['resPQ']),
+        ServiceCheckStep(method: 'GET', url: 'https://t.me/', error: 'connection reset'),
+      ],
+    );
+    reports.add(ServiceCheckReport(tag: 'proxy', done: true, results: [telegram]));
+    await tester.pump();
+    expect(find.text(strings.details.telegramAppsOnly), findsOneWidget);
+    expect(
+      serviceDetail(t, "t.me opens, but Telegram's server does not answer the apps"),
+      strings.details.telegramSiteOnly,
+    );
+    expect(serviceCheckText(t, telegram), contains('POST http://149.154.167.50:443/api → 200'));
+
+    await tester.tap(find.text('Telegram'));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.about.telegram), findsOneWidget);
+    expect(find.text('POST http://149.154.167.50:443/api'), findsOneWidget);
+  });
+
+  testWidgets("NotebookLM is listed by Google's new name and its old one", (tester) async {
+    await show(tester);
+    reports.add(
+      ServiceCheckReport(
+        tag: 'proxy',
+        done: true,
+        results: [
+          _result(
+            'notebooklm',
+            ServiceCategory.SERVICE_CATEGORY_AI,
+            ServiceStatus.SERVICE_STATUS_AVAILABLE,
+            region: 'DE',
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Gemini Notebook (NotebookLM)'), findsOneWidget);
+  });
+
   test("a service the app does not know yet is told in the core's words", () async {
     final t = await AppLocale.en.build();
     final result = ServiceCheckResult(id: 'new_service', about: 'Opens example.com.');

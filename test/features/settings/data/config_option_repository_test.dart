@@ -49,6 +49,31 @@ void main() {
     });
   });
 
+  group('ConfigOptionRepository.keepOwnRemoteDnsOnly', () {
+    Map<String, dynamic> merge(bool only, Map<String, dynamic> override) {
+      final own = {'remote-dns-address': 'https://dns.own/abc123', 'remote-dns-only': only};
+      return ConfigOptionRepository.keepOwnRemoteDnsOnly(
+        own,
+        ProfileParser.applyProfileOverride({...own}, jsonEncode(override)),
+      );
+    }
+
+    test("while on, a profile's remote DNS is not applied (#3058)", () {
+      final merged = merge(true, {'remote-dns-address': 'https://dns.provider/dns-query'});
+      expect(merged['remote-dns-address'], 'https://dns.own/abc123');
+    });
+
+    test('while off, a profile sets the remote DNS as before', () {
+      final merged = merge(false, {'remote-dns-address': 'https://dns.provider/dns-query'});
+      expect(merged['remote-dns-address'], 'https://dns.provider/dns-query');
+    });
+
+    test('a profile does not turn it on or off', () {
+      expect(merge(true, {'remote-dns-only': false})['remote-dns-only'], isTrue);
+      expect(merge(false, {'remote-dns-only': true})['remote-dns-only'], isFalse);
+    });
+  });
+
   group('ConfigOptionRepository.withKillSwitch', () {
     Map<String, dynamic> options({bool router = false}) => {
       'enable-tun': false,
@@ -73,6 +98,41 @@ void main() {
       expect(out['region'], 'other');
       final names = [for (final rule in (out['route-rule'] as Map)['rules'] as List) (rule as Map)['name']];
       expect(names, [BuiltinRule.bypassLan.key, 'mine']);
+    });
+
+    test('custom routing keeps the region and its rule, and still VPN mode with strict routes', () {
+      final out = ConfigOptionRepository.withKillSwitch(options(), customRouting: true);
+      expect(out['enable-tun'], true);
+      expect(out['set-system-proxy'], false);
+      expect(out['strict-route'], true);
+      expect(out['region'], 'ir');
+      final names = [for (final rule in (out['route-rule'] as Map)['rules'] as List) (rule as Map)['name']];
+      expect(names, [BuiltinRule.bypassLan.key, BuiltinRule.bypassRegion.key, 'mine']);
+    });
+
+    List<Object?> ruleNames(Map<String, dynamic> out) => [
+      for (final rule in (out['route-rule'] as Map)['rules'] as List) (rule as Map)['name'],
+    ];
+    const push = ['builtin:applePushDomains', 'builtin:applePushAddresses'];
+
+    test('Apple push takes the proxy ahead of every rule, once', () {
+      final once = ConfigOptionRepository.withKillSwitch(options(), applePush: true);
+      final out = ConfigOptionRepository.withKillSwitch(once, applePush: true);
+      expect(ruleNames(out), [...push, BuiltinRule.bypassLan.key, 'mine']);
+      for (final rule in ((out['route-rule'] as Map)['rules'] as List).take(2)) {
+        expect((rule as Map)['outbound'], 'proxy');
+      }
+    });
+
+    test('Apple push with custom routing and with an empty rule list', () {
+      final custom = ConfigOptionRepository.withKillSwitch(options(), customRouting: true, applePush: true);
+      expect(ruleNames(custom), [...push, BuiltinRule.bypassLan.key, BuiltinRule.bypassRegion.key, 'mine']);
+      expect(custom['region'], 'ir');
+      final empty = ConfigOptionRepository.withKillSwitch({
+        ...options(),
+        'route-rule': <String, dynamic>{},
+      }, applePush: true);
+      expect(ruleNames(empty), push);
     });
 
     test('router mode stays a VPN for the network', () {
@@ -114,24 +174,29 @@ void main() {
       return ConfigOptionRepository.keepOwnBlockQuic(options, merged);
     }
 
-    test('left to the profile, the subscription turns it on', () {
-      expect(resolve(null, {'block-quic': 'true'})['block-quic'], true);
+    test("on by the user, a subscription turns it off", () {
+      expect(resolve(true, {'block-quic': 'false'})['block-quic'], false);
     });
 
-    test('left to the profile and no header, it stays unset', () {
-      expect(resolve(null, {})['block-quic'], isNull);
+    test("on by the user and no header, it stays on", () {
+      expect(resolve(true, {})['block-quic'], true);
     });
 
-    test("the user's off wins over the subscription", () {
+    test("off by the user, a subscription cannot turn it on", () {
       expect(resolve(false, {'block-quic': 'true'})['block-quic'], false);
     });
 
-    test("the user's on stays on without a header", () {
-      expect(resolve(true, {})['block-quic'], true);
+    test("an old profile saved with block-quic true keeps the user's choice", () {
+      final options = {'block-quic': false};
+      expect(ConfigOptionRepository.keepOwnBlockQuic(options, {'block-quic': true})['block-quic'], false);
     });
   });
 
   test('an options file carries auto-redirect (#2489)', () {
     expect(ConfigOptions.preferences['auto-redirect'], same(ConfigOptions.autoRedirect));
+  });
+
+  test('an options file carries the excluded ranges, the Tailscale ones among them (#2791)', () {
+    expect(ConfigOptions.preferences['route-exclude-address'], same(ConfigOptions.tunExcludeRanges));
   });
 }

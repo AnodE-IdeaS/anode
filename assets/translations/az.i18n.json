@@ -285,22 +285,14 @@
         "copy": "Köçür",
         "shareFile": "Paylaş",
         "saveFile": "Yadda saxla",
-        "tooLargeToCopy": "Buferə sığmayacaq qədər böyükdür: fayl kimi paylaşın və ya yadda saxlayın",
-        "toTv": {
-          "button": "Televizora göndər",
-          "scanHint": "Televizorda Hiddify-ı açın, profil əlavə etmək üçün + düyməsinə toxunun, sonra göstərilən kodu skan edin. Hər iki cihaz eyni Wi-Fi şəbəkəsində olmalıdır.",
-          "sent": "Göndərildi. Əlavə etmək üçün televizorda İdxal et düyməsini basın.",
-          "notTvCode": "Bu Hiddify televizor kodu deyil. Kodu göstərmək üçün televizorda profil əlavə etmək üçün + düyməsinə toxunun.",
-          "expired": "Televizor bu kod ilə artıq keçid qəbul etmir. Televizorda profil əlavə etmə ekranını yenidən açın və yeni kodu skan edin.",
-          "busy": "Televizorda çox keçid gözləyir. Onları televizorda idxal edin və ya atın, sonra yenidən cəhd edin.",
-          "unreachable": "Televizora çatmaq alınmadı. Telefonun və televizorun eyni Wi-Fi şəbəkəsində olduğuna əmin olun."
-        }
+        "tooLargeToCopy": "Buferə sığmayacaq qədər böyükdür: fayl kimi paylaşın və ya yadda saxlayın"
       },
       "msg": {
         "save": {
           "success": "Profil yadda saxlanıldı"
         },
         "invalidUrl": "Yanlış URL",
+        "skippedLinks": "Oxuna bilməyən konfiqurasiyalar: ${count}\n${reason}",
         "add": {
           "failure": "Profil əlavə etmək alınmadı"
         },
@@ -426,8 +418,6 @@
         },
         "enableAnalytics": "Analitikanı aktiv et",
         "enableAnalyticsMsg": "Tətbiqin yaxşılaşmasına kömək üçün cihazınızdan analitika və çökmə hesabatları göndər",
-        "reduceAnimations": "Animasiyaları azalt",
-        "reduceAnimationsMsg": "Batareyaya qənaət üçün qoşulu olarkən qoşulma düyməsinin ətrafındakı işığı sabit saxla",
         "dynamicNotification": "Sürəti bildirişdə göstər",
         "hapticFeedback": "Titrəyişli əks-əlaqə",
         "alwaysOnVpn": "Həmişə aktiv VPN",
@@ -936,6 +926,8 @@
       "downloading": "Endirilir…",
       "installing": "Quraşdırıcı başladılır…",
       "allowInstall": "Açılan parametrlərdə Hiddify-a tətbiq quraşdırmağa icazə verin, sonra yenidən cəhd edin.",
+      "ready": "Yeniləmə endirildi və quraşdırmağa hazırdır.",
+      "install": "Quraşdır",
       "failed": "Yenilənməni quraşdırmaq alınmadı.",
       "openPage": "Buraxılış səhifəsini aç",
       "tryAgain": "Yenidən cəhd et"
@@ -1134,10 +1126,13 @@
         "prepareFailed": "Hesabatı hazırlamaq alınmadı. Geri qayıdıb yenidən cəhd edin.",
         "uploading": "Yüklənir…",
         "save": "Hesabatı saxlayın",
-        "saveDesktopMsg": "Harada saxlanacağını seçin",
-        "saveMobileMsg": "Menyuda Save to Files və ya Downloads seçin",
+        "saveMsg": "Harada saxlanacağını seçin",
         "openBot": "Dəstək botunu açıb Start düyməsinə toxunun",
         "openBotButton": "Botu aç",
+        "sendToBot": "Hesabatı bota göndərin",
+        "sendToBotMsg": "Menyuda Telegram, sonra botu seçin",
+        "sendTelegram": "Telegram-a göndər",
+        "download": "Endir",
         "openMail": "E-poçt tətbiqinizi açın",
         "openMailMsg": "$address ünvanına mövzusu doldurulmuş yeni məktub",
         "openMailButton": "E-poçtu aç",
@@ -1292,6 +1287,12 @@
     "errorDetails": "Xətanın təfərrüatları",
     "reconnect": "Yenidən qoşul",
     "reconnectMsg": "Dəyişiklikləri tətbiq etmək üçün yenidən qoşulur…",
+    "forwarding": {
+      "title": "Windows-da IP yönləndirmə VPN-i bloklayır",
+      "message": "“${adapter}” üçün aktivdir. Söndürsəniz, onun üzərindəki mobil hotspot və internet paylaşımı dayanır. Bağlantını kəsəndə Hiddify onu yenidən yandırır.",
+      "turnOff": "Söndür",
+      "failed": "IP yönləndirməni söndürmək olmadı. Windows parametrlərində mobil hotspotu söndürün və yenidən cəhd edin."
+    },
     "health": {
       "title": "Bağlantı yoxlaması",
       "allGood": "Trafikiniz keçir",

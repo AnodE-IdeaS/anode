@@ -20,4 +20,12 @@
         <!-- the logo, not a black window, until Flutter draws its first frame -->
         <item name="android:windowBackground">@drawable/splash_window</item>
     </style>
+    <style name="WidgetDialogTheme" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:windowMinWidthMajor">90%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:colorAccent">@color/widget_primary</item>
+        <!-- the title is the card's own (WidgetDialog.kt), on the card's rounded corners -->
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@drawable/widget_dialog</item>
+    </style>
 </resources>

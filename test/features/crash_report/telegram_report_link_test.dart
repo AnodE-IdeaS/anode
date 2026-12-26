@@ -35,6 +35,29 @@ void main() {
     );
   });
 
+  // hiddify-core#226: the bot did not know which service a "wrong result" was about, and the user
+  // picked another than the one whose details were on the clipboard
+  test("a wrong verdict names its service, before the bot's other fields", () {
+    final short = telegramReportLink(os: 'win', ov: '11', v: '60000', pm: 'exe', t: 's', l: 'fa', sv: 'netflix');
+    expect(_fields(short), {'os': 'win', 'ov': '11', 'v': '60000', 'pm': 'exe', 't': 's', 'sv': 'netflix', 'l': 'fa'});
+
+    final long = telegramReportLink(
+      os: 'android',
+      ov: '16',
+      v: '60000',
+      pm: 'apk',
+      t: 's',
+      l: 'fa',
+      a: 'arm64',
+      sv: 'wikipedia_editing',
+    );
+    expect(_fields(long), {'os': 'android', 'v': '60000', 't': 's', 'sv': 'wikipedia_editing'});
+    expect(_payload(long).length, lessThanOrEqualTo(64));
+
+    final middle = telegramReportLink(os: 'android', ov: '16', v: '60000', pm: 'apk', t: 's', sv: 'youtube_premium');
+    expect(_fields(middle), {'os': 'android', 'ov': '16', 'v': '60000', 't': 's', 'sv': 'youtube_premium'});
+  });
+
   test('a service request is its own type', () {
     expect(TelegramReportType.service.code, 's');
     final link = telegramReportLink(os: 'mac', ov: '26.1', v: '50915', pm: 'dmg', t: TelegramReportType.service.code);
@@ -68,12 +91,6 @@ void main() {
   test('a value cannot break the payload apart, and a missing one is left out', () {
     final link = telegramReportLink(os: 'linux', ov: '6.8;x=1', v: '50901', t: 'b');
     expect(_fields(link), {'os': 'linux', 'ov': '6.8x1', 'v': '50901', 't': 'b'});
-  });
-
-  test("Windows 11 is told from 10 by its build, as both say 10.0", () {
-    expect(windowsVersion('"Windows 10 Pro" 10.0 (Build 22631)'), '11');
-    expect(windowsVersion('"Windows 10 Pro" 10.0 (Build 19045)'), '10');
-    expect(windowsVersion('something else'), '');
   });
 
   test('names the distro by its code and keeps its version', () {

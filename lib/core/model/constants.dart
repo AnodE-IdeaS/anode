@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 abstract class Constants {
   static const appName = "Hiddify";
   static const githubUrl = "https://github.com/hiddify/hiddify-next";
-  static const licenseUrl = "https://github.com/hiddify/hiddify-next?tab=License-1-ov-file#readme";
+  static const licenseUrl = "https://github.com/hiddify/hiddify-app/blob/main/LICENSE.md";
   static const githubReleasesApiUrl = "https://api.github.com/repos/hiddify/hiddify-app/releases";
   static const githubLatestReleaseUrl = "https://github.com/hiddify/hiddify-app/releases/latest";
   static const telegramChannelUrl = "https://t.me/hiddify";
@@ -31,9 +31,11 @@ const kAnimationDuration = Duration(milliseconds: 250);
 abstract class AddProfileModalConst {
   static const fixBtnsGap = 16.0;
   static const fixBtnsGapCount = 5;
-  static const fixBtnsGapCountDesktop = 4;
+  static const fixBtnsGapCountTv = 4;
+  static const fixBtnsGapCountDesktop = 6;
   static const fixBtnsItemCount = 4;
-  static const fixBtnsItemCountDesktop = 3;
+  static const fixBtnsItemCountTv = 3;
+  static const fixBtnsItemCountDesktop = 5;
   static const navBarGap = 16.0;
   static const navBarBottomGap = 4.0;
   //switch default height

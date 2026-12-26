@@ -10,6 +10,7 @@ import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/proxy/data/proxy_data_providers.dart';
+import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/proxy/widget/upload_speed.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -28,7 +29,8 @@ enum ProxiesSort {
   delay,
   usage,
   upload,
-  download;
+  download,
+  lastUse;
 
   String present(TranslationsEn t) => switch (this) {
     ProxiesSort.unsorted => t.pages.proxies.sortOptions.unsorted,
@@ -37,6 +39,7 @@ enum ProxiesSort {
     ProxiesSort.usage => t.pages.proxies.sortOptions.usage,
     ProxiesSort.upload => t.pages.proxies.sortOptions.upload,
     ProxiesSort.download => t.pages.proxies.sortOptions.download,
+    ProxiesSort.lastUse => t.pages.proxies.sortOptions.lastUse,
   };
 }
 
@@ -60,6 +63,46 @@ class ProxiesSortNotifier extends _$ProxiesSortNotifier with AppLogger {
   Future<void> update(ProxiesSort value) {
     state = value;
     return _pref.write(value);
+  }
+}
+
+/// What the proxies page leaves out of its list: when asked, the configs the core could not read.
+/// The rest of the filter (the ping limit, the protocols, REALITY only, the insecure ones) is the
+/// profile's, in keep top: the core runs only the proxies that fit it (KeepTopDialog).
+class ProxiesFilter {
+  const ProxiesFilter({this.hideInvalid = false});
+
+  /// Leaves out the configs the core could not read ([OutboundInfoCard.isInvalid]).
+  final bool hideInvalid;
+
+  bool get active => hideInvalid;
+
+  /// Whether [proxy] stays in the list. A group never goes, and neither does [selectedTag], the
+  /// proxy in use: it would be gone from the list that says which one runs.
+  bool allows(OutboundInfo proxy, {String? selectedTag}) {
+    if (proxy.isGroup || proxy.tag == selectedTag) return true;
+    return !(hideInvalid && proxy.isInvalid);
+  }
+
+  /// [items] without what the filter leaves out.
+  List<OutboundInfo> apply(List<OutboundInfo> items, {String? selectedTag}) =>
+      active ? items.where((e) => allows(e, selectedTag: selectedTag)).toList() : items;
+}
+
+@Riverpod(keepAlive: true)
+class ProxiesFilterNotifier extends _$ProxiesFilterNotifier {
+  late final _hideInvalid = PreferencesEntry(
+    preferences: ref.watch(sharedPreferencesProvider).requireValue,
+    key: "proxies_filter_hide_invalid",
+    defaultValue: false,
+  );
+
+  @override
+  ProxiesFilter build() => ProxiesFilter(hideInvalid: _hideInvalid.read());
+
+  Future<void> update(ProxiesFilter value) async {
+    state = value;
+    await _hideInvalid.write(value.hideInvalid);
   }
 }
 
@@ -88,6 +131,27 @@ class ProxyPingStyleNotifier extends _$ProxyPingStyleNotifier {
   Future<void> toggle() => update(state == ProxyPingStyle.number ? ProxyPingStyle.signal : ProxyPingStyle.number);
 }
 
+/// What the flag of a proxy shows (the "Flag shows" menu): by default its exit's country, with its
+/// server's in a bubble over it when they differ.
+@Riverpod(keepAlive: true)
+class ProxyFlagNotifier extends _$ProxyFlagNotifier {
+  late final _pref = PreferencesEntry(
+    preferences: ref.watch(sharedPreferencesProvider).requireValue,
+    key: "proxies_flag",
+    defaultValue: ProxyFlag.bubble,
+    mapFrom: ProxyFlag.values.byName,
+    mapTo: (value) => value.name,
+  );
+
+  @override
+  ProxyFlag build() => _pref.read();
+
+  Future<void> update(ProxyFlag value) {
+    state = value;
+    return _pref.write(value);
+  }
+}
+
 @riverpod
 class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
   @override
@@ -104,6 +168,10 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
       _lastSortBy = sortBy;
       _pinned = null;
       _resubscribeDelay = _minResubscribeDelay;
+      // a new connection starts on the main group; the groups of the last one are gone
+      _shownTag = null;
+      _last = null;
+      groups = const [];
     }
     if (!serviceRunning) {
       // Empty data (not Stream.error / not loading): the page shows "Connect to see proxies".
@@ -120,7 +188,7 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
           (event) => event.fold((err) {
             loggy.warning("error receiving proxies", err);
             return null;
-          }, (group) => group),
+          }, (groups) => _shown(groups)),
         )
         .startWith(null)
         .doOnData((_) => _resubscribeDelay = _minResubscribeDelay)
@@ -141,6 +209,41 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
   static const _minResubscribeDelay = Duration(seconds: 2);
   static const _maxResubscribeDelay = Duration(seconds: 30);
   Duration _resubscribeDelay = _minResubscribeDelay;
+
+  /// The last list the core sent, and the group the page shows of it: the main one (null), or
+  /// the group of a routing rule's proxy filter the user switched to.
+  OutboundGroupList? _last;
+  String? _shownTag;
+
+  /// The groups the page switches between: the main one, then the groups of the routing rules'
+  /// proxy filters (hiddify-core proxy_filter), each one selectable like the main one.
+  List<OutboundGroup> groups = const [];
+
+  /// The main group of the last list, with every proxy of the profile, whichever group the page
+  /// shows: what keep top reads to know what the core runs. Null while there is no list.
+  OutboundGroup? get mainGroup => state.value == null ? null : groups.firstOrNull ?? state.value;
+
+  /// The group of [list] the page shows, and the ones it can switch to ([groups]).
+  OutboundGroup? _shown(OutboundGroupList list) {
+    _last = list;
+    final main = list.items.firstOrNull;
+    groups = [
+      if (main != null) main,
+      ...list.items.skip(1).where((g) => g.selectable && (isRuleGroupTag(g.tag) || isChainProfileGroupTag(g.tag))),
+    ];
+    final shown = groups.where((g) => g.tag == _shownTag).firstOrNull;
+    if (shown == null) _shownTag = null; // the rule, or its group, is gone: back to the main one
+    return shown ?? main;
+  }
+
+  /// Shows the group [tag] of [groups] in place of the one shown.
+  Future<void> showGroup(String tag) async {
+    final last = _last;
+    if (last == null || tag == state.value?.tag) return;
+    _shownTag = tag;
+    _pinned = null;
+    state = AsyncValue.data(await _sortOutbounds(_shown(last), ref.read(proxiesSortNotifierProvider)));
+  }
 
   // Future<List<OutboundGroup>> _sortOutbounds(
   //   List<OutboundGroup> proxies,
@@ -227,6 +330,8 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
         if (!a.isGroup && b.isGroup) return 1;
         return compareBySpeeds(a, b, uploadFirst: false);
       }),
+      // the one the user picked last first (the core keeps when, last_use); never picked ones at the end
+      ProxiesSort.lastUse => _sortedByLastUse(proxies.items),
     };
     // a copy: sortedItems reads proxies.items, which is cleared below
     final items = sortedItems.toList();
@@ -239,6 +344,21 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
     proxies.items.clear();
     proxies.items.addAll(items);
     return proxies;
+  }
+
+  /// [items] by last use, the latest first. The ones never picked, most of a long list, all compare
+  /// equal, and the sort of a list keeps no order among equals: they stay in the order the core sent.
+  List<OutboundInfo> _sortedByLastUse(List<OutboundInfo> items) {
+    final sent = <String, int>{};
+    for (var i = 0; i < items.length; i++) {
+      sent[items[i].tag] = i;
+    }
+    return items.sortedWith((a, b) {
+      if (a.isGroup && !b.isGroup) return -1;
+      if (!a.isGroup && b.isGroup) return 1;
+      final byUse = b.lastUse.compareTo(a.lastUse);
+      return byUse != 0 ? byUse : sent[a.tag]!.compareTo(sent[b.tag]!);
+    });
   }
 
   // Future<void> changeProxy(String groupTag, String outboundTag) async {
@@ -265,11 +385,18 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
   //   }
   // }
 
+  /// Selects [outboundTag] in [groupTag]. The row shows as selected at the tap: the page used to
+  /// wait for the haptic and for the core's reply, which comes after the core has also saved the
+  /// pick, closed the old connections and queued the tests of the new pick, and that showed as a
+  /// lag of up to a second or more (#2958). A refused selection puts the previous one back.
   Future<void> changeProxy(String groupTag, String outboundTag) async {
     loggy.debug("changing proxy, group: [$groupTag] - outbound: [$outboundTag]");
     if (!state.hasValue) return;
     final outbounds = state.value!;
-    await ref.read(hapticServiceProvider.notifier).lightImpact();
+    final previous = outbounds.selected;
+    final previousPin = _pinned;
+    _showSelected(outbounds, outboundTag);
+    unawaited(ref.read(hapticServiceProvider.notifier).lightImpact());
     final selected = await ref
         .read(proxyRepositoryProvider)
         .selectProxy(groupTag, outboundTag)
@@ -282,23 +409,35 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
           return false;
         })
         .run();
-    if (!selected) return;
-    final row = outbounds.items.indexWhere((e) => e.tag == outboundTag);
-    if (row != -1) _pinned = (tag: outboundTag, index: row);
-    final newselected = outbounds.items.where((e) => e.tag == outboundTag).firstOrNull;
-    if (newselected != null) {
-      newselected.isSelected = true;
-      outbounds.selected = newselected.tag;
-      state = AsyncValue.data(outbounds);
+    if (selected) return;
+    // only while the page still shows this pick: a list the core sent since says what it runs
+    final now = state.value;
+    if (now == null || now.tag != outbounds.tag || now.selected != outboundTag) return;
+    _showSelected(now, previous);
+    _pinned = previousPin;
+  }
+
+  /// Shows [tag] as the selection of [shown], the group on the page, pinned to its row.
+  void _showSelected(OutboundGroup shown, String tag) {
+    final row = shown.items.indexWhere((e) => e.tag == tag);
+    if (row == -1) return;
+    _pinned = (tag: tag, index: row);
+    // a new value, so the page hears of it
+    final outbounds = shown.deepCopy();
+    for (final item in outbounds.items) {
+      item.isSelected = item.tag == tag;
     }
+    outbounds.selected = tag;
+    state = AsyncValue.data(outbounds);
   }
 
   /// Tests the upload speed of [tag], a proxy, or each proxy of a group, sending the megabytes the
-  /// settings name through each.
-  Future<void> uploadTest(String tag) async {
+  /// settings name through each. [parallel] are measured at once: alone unless a test of the list
+  /// says otherwise.
+  Future<void> uploadTest(String tag, {int parallel = 1}) async {
     final bytes = uploadTestBytes(ref);
     await ref.read(hapticServiceProvider.notifier).lightImpact();
-    await ref.read(proxyRepositoryProvider).uploadTest(tag, bytes).getOrElse((err) {
+    await ref.read(proxyRepositoryProvider).uploadTest(tag, bytes, parallel: parallel).getOrElse((err) {
       loggy.warning("error testing upload", err);
       final t = ref.read(translationsProvider).requireValue;
       ref.read(inAppNotificationControllerProvider).showErrorToast(t.pages.proxies.upload.failed);
@@ -308,10 +447,10 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
 
   /// Tests the download speed of [tag], a proxy, or each proxy of a group, receiving the megabytes
   /// the settings name through each.
-  Future<void> downloadTest(String tag) async {
+  Future<void> downloadTest(String tag, {int parallel = 1}) async {
     final bytes = uploadTestBytes(ref);
     await ref.read(hapticServiceProvider.notifier).lightImpact();
-    await ref.read(proxyRepositoryProvider).downloadTest(tag, bytes).getOrElse((err) {
+    await ref.read(proxyRepositoryProvider).downloadTest(tag, bytes, parallel: parallel).getOrElse((err) {
       loggy.warning("error testing download", err);
       final t = ref.read(translationsProvider).requireValue;
       ref.read(inAppNotificationControllerProvider).showErrorToast(t.pages.proxies.upload.failed);
@@ -327,17 +466,33 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
     }).run();
   }
 
+  /// Forgets which proxies the user picked before; the core sends the list again without the marks.
+  Future<void> clearUsedMarks() async {
+    // read before the call, as for the tests (_testFailedToast): by the time the core answers the
+    // page may be left and this notifier disposed, and a disposed ref throws when read
+    final t = ref.read(translationsProvider).requireValue;
+    final notifications = ref.read(inAppNotificationControllerProvider);
+    await ref.read(proxyRepositoryProvider).clearUsedMarks().getOrElse((err) {
+      loggy.warning("error clearing the used marks", err);
+      // from a menu tap, with the marks still there: logged alone, the tap seemed ignored
+      notifications.showErrorToast(t.pages.proxies.clearUsedMarksFailed);
+      return unit;
+    }).run();
+  }
+
   /// Tests the speed of [tag], a proxy, or each proxy of a group, as the speed test is set:
   /// download, upload, or both; the core tests one proxy's two in turn, never at once.
+  /// It is one of a test of many: as many are measured at once as the settings say.
   Future<void> speedTest(String tag) async {
+    final parallel = ref.read(ConfigOptions.speedTestParallel).clamp(1, 10);
     switch (ref.read(ConfigOptions.speedTestDirection)) {
       case SpeedTestDirection.download:
-        await downloadTest(tag);
+        await downloadTest(tag, parallel: parallel);
       case SpeedTestDirection.upload:
-        await uploadTest(tag);
+        await uploadTest(tag, parallel: parallel);
       case SpeedTestDirection.both:
-        await downloadTest(tag);
-        await uploadTest(tag);
+        await downloadTest(tag, parallel: parallel);
+        await uploadTest(tag, parallel: parallel);
     }
   }
 
@@ -356,29 +511,45 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
   }
 
   /// Tests the proxies [tags], a few at a time: also the ones keep top left at rest, each loaded
-  /// for its test and left at rest after it.
-  Future<void> urlTestProxies(List<String> tags) async {
-    if (tags.isEmpty) return;
+  /// for its test and left at rest after it. Whether the core took the test: false when there was
+  /// nothing to test, the list is not loaded, or it failed, which the user is told here.
+  Future<bool> urlTestProxies(List<String> tags) async {
+    if (tags.isEmpty) return false;
     loggy.debug("testing ${tags.length} proxies");
     if (state case AsyncData()) {
+      final tellFailed = _testFailedToast();
       await ref.read(hapticServiceProvider.notifier).lightImpact();
-      await ref.read(proxyRepositoryProvider).urlTestProxies(tags).getOrElse((err) {
-        loggy.error("error testing proxies", err);
-        throw err;
+      return ref.read(proxyRepositoryProvider).urlTestProxies(tags).map((_) => true).getOrElse((err) {
+        loggy.warning("error testing proxies", err);
+        tellFailed();
+        return false;
       }).run();
     }
+    return false;
   }
 
   /// Tests [groupTag]'s proxies, or only the one proxy when given a proxy's tag (a tap on its ping).
   Future<void> urlTest(String groupTag) async {
     loggy.debug("testing group: [$groupTag]");
     if (state case AsyncData()) {
+      final tellFailed = _testFailedToast();
       await ref.read(hapticServiceProvider.notifier).lightImpact();
       await ref.read(proxyRepositoryProvider).urlTest(groupTag).getOrElse((err) {
-        loggy.error("error testing group", err);
-        throw err;
+        loggy.warning("error testing group", err);
+        tellFailed();
+        return unit;
       }).run();
     }
+  }
+
+  // The tests run from taps that nothing awaits: a rethrown failure reached only the zone, which
+  // logged it as an uncaught error, and the tap seemed ignored (#2838). Made before the test: by
+  // the time the core answers the page may be left and this notifier disposed, and a disposed ref
+  // throws when read.
+  void Function() _testFailedToast() {
+    final t = ref.read(translationsProvider).requireValue;
+    final notifications = ref.read(inAppNotificationControllerProvider);
+    return () => notifications.showErrorToast(t.pages.proxies.testFailed);
   }
 }
 

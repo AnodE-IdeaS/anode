@@ -9,6 +9,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
+import 'package:hiddify/features/about/widget/build_versions.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_notifier.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_state.dart';
 import 'package:hiddify/gen/assets.gen.dart';
@@ -25,9 +26,12 @@ class AboutPage extends HookConsumerWidget {
     final appInfo = ref.watch(appInfoProvider).requireValue;
     final appUpdate = ref.watch(appUpdateNotifierProvider);
 
-    ref.listen(appUpdateNotifierProvider, (_, next) async {
+    // Only a check started here says how it ended here: the app also checks by itself every hour, and
+    // offers what it finds in its own dialog (App).
+    Future<void> checkForUpdate() async {
+      final result = await ref.read(appUpdateNotifierProvider.notifier).check();
       if (!context.mounted) return;
-      switch (next) {
+      switch (result) {
         case AppUpdateStateAvailable(:final versionInfo) || AppUpdateStateIgnored(:final versionInfo):
           return await ref
               .read(dialogNotifierProvider.notifier)
@@ -39,7 +43,7 @@ class AboutPage extends HookConsumerWidget {
         default:
           break;
       }
-    });
+    }
 
     final conditionalTiles = [
       if (appInfo.release.allowCustomUpdateChecker)
@@ -49,9 +53,7 @@ class AboutPage extends HookConsumerWidget {
             AppUpdateStateChecking() => const SizedBox(width: 24, height: 24, child: CircularProgressIndicator()),
             _ => const Icon(Icons.sync_rounded),
           },
-          onTap: () async {
-            await ref.read(appUpdateNotifierProvider.notifier).check();
-          },
+          onTap: checkForUpdate,
         ),
       if (appInfo.release.allowCustomUpdateChecker)
         SwitchListTile.adaptive(
@@ -59,6 +61,13 @@ class AboutPage extends HookConsumerWidget {
           subtitle: Text(t.pages.about.betaUpdatesMsg),
           value: ref.watch(Preferences.betaUpdates),
           onChanged: ref.read(Preferences.betaUpdates.notifier).update,
+        ),
+      if (appInfo.release.allowCustomUpdateChecker)
+        SwitchListTile.adaptive(
+          title: Text(t.pages.about.autoCheckUpdates),
+          subtitle: Text(t.pages.about.autoCheckUpdatesMsg),
+          value: ref.watch(Preferences.autoCheckUpdates),
+          onChanged: ref.read(Preferences.autoCheckUpdates.notifier).update,
         ),
       if (PlatformUtils.isDesktop)
         ListTile(
@@ -107,6 +116,8 @@ class AboutPage extends HookConsumerWidget {
                       Text(t.common.appTitle, style: Theme.of(context).textTheme.titleLarge),
                       const Gap(4),
                       Text("${t.common.version} ${appInfo.presentVersion}"),
+                      const Gap(2),
+                      const BuildVersions(),
                     ],
                   ),
                 ],

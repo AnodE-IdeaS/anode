@@ -1,7 +1,7 @@
 # macOS: the direct download (dmg and pkg, Developer ID signed and notarized) and, for a
 # release, the Mac App Store build that goes to TestFlight.
 #
-# The tunnel xcframework comes from hiddify-lib-macos.tar.gz via `make macos-libs` (built in
+# The tunnel's Swift package comes from hiddify-lib-macos.tar.gz via `make macos-libs` (built in
 # hiddify-core CI); no submodule / Go bind on the app runner.
 name: Build macOS
 
@@ -45,7 +45,7 @@ jobs:
         # signing certificates, so it is built for a release only.
         platform: ${{ fromJSON(inputs.release && '["macos", "macos-appstore"]' || '["macos"]') }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/apple-signing
         if: inputs.release
@@ -151,7 +151,7 @@ jobs:
 
       - name: Upload the artifact
         if: inputs.release
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}
           path: out

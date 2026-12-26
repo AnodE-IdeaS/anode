@@ -285,22 +285,14 @@
         "copy": "Kopiëren",
         "shareFile": "Delen",
         "saveFile": "Opslaan",
-        "tooLargeToCopy": "Te groot voor het klembord: deel of bewaar het als bestand",
-        "toTv": {
-          "button": "Naar tv sturen",
-          "scanHint": "Open Hiddify op de tv en tik op + om een profiel toe te voegen. Scan dan de code die verschijnt. Beide apparaten moeten op hetzelfde wifi zitten.",
-          "sent": "Verstuurd. Druk op de tv op Importeren om het toe te voegen.",
-          "notTvCode": "Dat is geen Hiddify tv-code. Tik op de tv op + om een profiel toe te voegen en de code te tonen.",
-          "expired": "De tv accepteert geen links meer met deze code. Open het scherm voor het toevoegen van een profiel op de tv opnieuw en scan de nieuwe code.",
-          "busy": "Er staan te veel links te wachten op de tv. Importeer of verwerp ze op de tv en probeer het opnieuw.",
-          "unreachable": "De tv kon niet worden bereikt. Controleer of de telefoon en de tv op hetzelfde wifi-netwerk zitten."
-        }
+        "tooLargeToCopy": "Te groot voor het klembord: deel of bewaar het als bestand"
       },
       "msg": {
         "save": {
           "success": "Profiel opgeslagen"
         },
         "invalidUrl": "Ongeldige URL",
+        "skippedLinks": "Configuraties die niet konden worden gelezen: ${count}\n${reason}",
         "add": {
           "failure": "Profiel toevoegen mislukt"
         },
@@ -426,8 +418,6 @@
         },
         "enableAnalytics": "Analyses inschakelen",
         "enableAnalyticsMsg": "Stuur analyses en crashrapporten van je apparaat om de app te helpen verbeteren",
-        "reduceAnimations": "Minder animaties",
-        "reduceAnimationsMsg": "Houd het licht rond de verbindingsknop stil zolang je verbonden bent, om batterij te besparen",
         "dynamicNotification": "Snelheid tonen in melding",
         "hapticFeedback": "Haptische feedback",
         "alwaysOnVpn": "Altijd-aan-VPN",
@@ -936,6 +926,8 @@
       "downloading": "Downloaden…",
       "installing": "Installatieprogramma starten…",
       "allowInstall": "Sta Hiddify toe om apps te installeren in de instellingen die zijn geopend en probeer het opnieuw.",
+      "ready": "De update is gedownload en klaar om te installeren.",
+      "install": "Installeren",
       "failed": "De update kon niet worden geïnstalleerd.",
       "openPage": "De releasepagina openen",
       "tryAgain": "Opnieuw proberen"
@@ -1134,10 +1126,13 @@
         "prepareFailed": "Het rapport kon niet worden voorbereid. Ga terug en probeer het opnieuw.",
         "uploading": "Uploaden…",
         "save": "Sla het rapport op",
-        "saveDesktopMsg": "Kies waar je het wilt bewaren",
-        "saveMobileMsg": "Kies in het menu Save to Files of Downloads",
+        "saveMsg": "Kies waar je het wilt bewaren",
         "openBot": "Open de support-bot en tik op Start",
         "openBotButton": "Bot openen",
+        "sendToBot": "Verstuur het rapport naar de bot",
+        "sendToBotMsg": "Kies in het menu Telegram en dan de bot",
+        "sendTelegram": "Naar Telegram sturen",
+        "download": "Downloaden",
         "openMail": "Open je mail-app",
         "openMailMsg": "Een nieuw bericht aan $address met het onderwerp al ingevuld",
         "openMailButton": "Mail openen",
@@ -1292,6 +1287,12 @@
     "errorDetails": "Foutdetails",
     "reconnect": "Opnieuw verbinden",
     "reconnectMsg": "Opnieuw verbinden om wijzigingen toe te passen…",
+    "forwarding": {
+      "title": "IP-doorsturen in Windows blokkeert de VPN",
+      "message": "Het staat aan voor “${adapter}”. Als je het uitschakelt, stoppen de mobiele hotspot en het delen van internet daarop. Hiddify zet het weer aan als je de verbinding verbreekt.",
+      "turnOff": "Uitschakelen",
+      "failed": "IP-doorsturen kon niet worden uitgeschakeld. Schakel de mobiele hotspot uit in de Windows-instellingen en probeer het opnieuw."
+    },
     "health": {
       "title": "Verbindingscontrole",
       "allGood": "Je verkeer komt door",

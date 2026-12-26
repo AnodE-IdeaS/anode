@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       build-number:
-        description: Unused here (the store builds take it); build.yml passes the same inputs to every platform.
+        description: The build number of the run (set-build-number); empty takes the next one.
         type: string
         default: ''
 
@@ -50,12 +50,19 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-flutter
         with:
           platform: windows
           generated-code: true
+
+      # The betas of a version are all x.y.z: the build number tells one from the next and from the release.
+      - name: Give the build the store build number
+        if: inputs.release
+        uses: ./.github/actions/set-build-number
+        with:
+          build: ${{ inputs.build-number }}
 
       - name: Configure code signing
         if: inputs.release
@@ -118,7 +125,7 @@ jobs:
       - name: Upload the unsigned Release tree
         id: signpath-tree-upload
         if: env.USE_SIGNPATH == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: windows-unsigned-tree
           path: ${{ env.SIGNPATH_STAGE_DIR }}
@@ -179,6 +186,12 @@ jobs:
         env: *signing-env
         run: make windows-exe-release
 
+      - name: Give the MSIX of a beta its own version
+        if: inputs.release
+        shell: bash
+        # git may check the script out with CRLF here, which bash does not read
+        run: tr -d '\r' < windows/scripts/msix_beta_version.sh | bash -s -- "$GITHUB_REF_NAME"
+
       - name: Package the MSIX
         if: inputs.release
         env: *signing-env
@@ -219,7 +232,7 @@ jobs:
       - name: Upload the unsigned Setup.exe
         id: signpath-setup-upload
         if: env.USE_SIGNPATH == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: windows-unsigned-setup
           path: out/Hiddify-Windows-Setup-x64.exe
@@ -273,7 +286,7 @@ jobs:
 
       - name: Upload the artifact
         if: inputs.release
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: windows
           path: out

@@ -212,7 +212,9 @@
         "cleared": "Dihapus",
         "which": "Proksi mana",
         "shown": "Ditampilkan ($n)",
-        "chosen": "Dipilih ($n)"
+        "chosen": "Dipilih ($n)",
+        "parallel": "Proksi sekaligus",
+        "parallelNote": "Menguji beberapa sekaligus lebih cepat, tetapi semuanya berbagi internet Anda, sehingga kecepatan masing-masing tampak lebih rendah. Satu per satu paling akurat."
       },
       "single": {
         "share": "Bagikan",
@@ -267,6 +269,30 @@
           "footer": "Halaman ini hanya berfungsi saat “Tambah profil” terbuka di TV, dan hanya di jaringan lokal Anda."
         }
       },
+      "qrImage": {
+        "button": "QR di layar",
+        "found": {
+          "other": "$n kode QR ditemukan"
+        },
+        "add": {
+          "other": "Tambah $n profil"
+        },
+        "noCode": "Kode QR tidak ditemukan",
+        "unreadable": "Tidak dapat membaca gambar",
+        "failed": "Tidak dapat menangkap layar",
+        "permission": {
+          "title": "Izinkan perekaman layar",
+          "message": "Aktifkan Hiddify di Pengaturan Sistem.",
+          "openSettings": "Buka Pengaturan"
+        }
+      },
+      "addFrom": {
+        "clipboardTip": "Tautan, konfigurasi, atau gambar kode QR · $shortcut",
+        "fileTip": "File profil atau gambar kode QR",
+        "screenTip": "Pilih kode QR di layar",
+        "clipboardEmpty": "Salin dulu tautan, konfigurasi, atau gambar kode QR",
+        "fileEmpty": "Tidak ada profil atau kode QR di file ini"
+      },
       "update": "Perbarui profil",
       "viewAllProfiles": "Lihat semua profil",
       "activeProfileName": "Nama profil aktif: “${name}”",
@@ -285,22 +311,14 @@
         "copy": "Salin",
         "shareFile": "Bagikan",
         "saveFile": "Simpan",
-        "tooLargeToCopy": "Terlalu besar untuk papan klip: bagikan atau simpan sebagai berkas",
-        "toTv": {
-          "button": "Kirim ke TV",
-          "scanHint": "Di TV, buka Hiddify dan ketuk + untuk menambah profil, lalu pindai kode yang muncul. Kedua perangkat harus terhubung ke Wi-Fi yang sama.",
-          "sent": "Terkirim. Tekan Impor di TV untuk menambahkannya.",
-          "notTvCode": "Itu bukan kode TV Hiddify. Di TV, ketuk + untuk menambah profil agar kodenya muncul.",
-          "expired": "TV tidak lagi menerima tautan dengan kode ini. Buka lagi layar tambah profil di TV dan pindai kode yang baru.",
-          "busy": "Terlalu banyak tautan yang menunggu di TV. Impor atau buang tautan itu di TV, lalu coba lagi.",
-          "unreachable": "Tidak dapat menjangkau TV. Pastikan ponsel dan TV berada di jaringan Wi-Fi yang sama."
-        }
+        "tooLargeToCopy": "Terlalu besar untuk papan klip: bagikan atau simpan sebagai berkas"
       },
       "msg": {
         "save": {
           "success": "Profil disimpan"
         },
         "invalidUrl": "URL tidak valid",
+        "skippedLinks": "Konfigurasi yang tidak dapat dibaca: ${count}\n${reason}",
         "add": {
           "failure": "Gagal menambahkan profil"
         },
@@ -346,6 +364,7 @@
       "lastUpdate": "Terakhir diperbarui",
       "form": {
         "nameHint": "Nama profil",
+        "nameOptionalHint": "Opsional. Diambil dari langganan jika kosong",
         "emptyName": "Nama wajib diisi",
         "invalidUrl": "URL tidak valid",
         "urlHint": "URL konfigurasi lengkap",
@@ -359,6 +378,17 @@
         "adminPreferencePreferAdmin": "Selalu gunakan izin administrator",
         "adminPreferencePreferNoAdmin": "Selalu lanjutkan tanpa izin administrator",
         "adminPreferenceReset": "Tanya setiap kali soal izin administrator"
+      },
+      "filter": {
+        "keepNames": "Hanya nama yang cocok",
+        "dropNames": "Hapus nama yang cocok",
+        "namesHint": "Satu per baris: teks atau ekspresi reguler",
+        "onlyThese": "Hanya ini",
+        "removeThese": "Hapus ini",
+        "noneLeft": "Jika filter tidak menyisakan proxy, semuanya dipakai.",
+        "noneLeftNow": "Filter tidak menyisakan proxy, jadi semuanya dipakai.",
+        "filteredOut": "Tersaring",
+        "filteredOutCount": "Tersaring: $count dari $total. Tetap ada di profil, tetapi tidak dipakai."
       }
     },
     "logs": {
@@ -426,9 +456,9 @@
         },
         "enableAnalytics": "Aktifkan analitik",
         "enableAnalyticsMsg": "Kirim analitik dan laporan kerusakan dari perangkat Anda untuk membantu meningkatkan aplikasi",
-        "reduceAnimations": "Kurangi animasi",
-        "reduceAnimationsMsg": "Cahaya di sekitar tombol sambung tetap diam saat tersambung untuk menghemat baterai",
         "dynamicNotification": "Tampilkan kecepatan di notifikasi",
+        "externalControl": "Kontrol dari aplikasi lain",
+        "externalControlMsg": "Pintasan, Tasker, dan aplikasi lain dapat menghubungkan dan memutuskan VPN. Jika dimatikan, semuanya hanya membuka Hiddify.",
         "hapticFeedback": "Umpan balik haptik",
         "alwaysOnVpn": "VPN selalu aktif",
         "actionAtClosing": "Saat menutup jendela",
@@ -625,9 +655,21 @@
         },
         "resolveDestination": "Resolusi tujuan",
         "ipv6Route": "IPv6",
+        "combineNetworks": "Gabungkan koneksi internet",
+        "combineNetworksHint": "Memakai Wi-Fi, data seluler, dan Ethernet secara bersamaan untuk menjangkau proxy Anda. Data seluler tetap terpakai meski ada Wi-Fi.",
         "ipv6RouteHelpTitle": "Mengapa IPv6 nonaktif?",
         "ipv6RouteTurnOnTitle": "Aktifkan IPv6?",
         "ipv6RouteTurnOn": "Aktifkan",
+        "defaultOutbound": "Lalu lintas lain",
+        "defaultOutboundHelp": "Ke mana lalu lintas pergi saat tidak ada aturan di atas yang cocok.\n\nProxy mengirimnya lewat server Anda. Langsung mengirimnya tanpa proxy, jadi hanya lalu lintas yang dikirim aturan Anda ke proxy yang memakainya. Blokir menolaknya, jadi hanya lalu lintas yang dikirim aturan Anda ke proxy atau langsung yang dapat terhubung.\n\nUntuk memakai proxy hanya bagi beberapa aplikasi, tambahkan aturan dengan \"Keluar jika cocok\" diatur ke Proxy dan nama proses aplikasinya, lalu atur opsi ini ke Langsung. Nama tetap dicari lewat server Anda.",
+        "defaultOutboundModes": {
+          "proxy": "Proxy",
+          "direct": "Langsung",
+          "block": "Blokir",
+          "proxyDescription": "Lalu lintas yang tidak cocok dengan aturan mana pun lewat proxy",
+          "directDescription": "Hanya lalu lintas yang dikirim aturan Anda ke proxy yang memakainya",
+          "blockDescription": "Lalu lintas yang tidak cocok dengan aturan mana pun diblokir"
+        },
         "ipv6RouteHelp": "Sebagian besar proxy tidak punya IPv6 di sisi keluarnya.\n\nKoneksi yang tidak bisa dibawa proxy akan putus tepat setelah terbuka, dan peramban tidak pernah mencobanya lagi lewat IPv4, sehingga Google dan YouTube gagal dimuat.\n\nSaat aktif, setiap proxy diperiksa sekali saat tes koneksinya. IPv6 hanya dipakai lewat proxy yang mendukungnya; yang lain berjalan lewat IPv4 tanpa terasa.\n\nIPv6 selalu lewat di dalam VPN, tidak pernah di luarnya.",
         "ipv6Modes": {
           "ipv4Only": "Nonaktif (hanya IPv4)",
@@ -641,6 +683,8 @@
       "dns": {
         "title": "DNS",
         "remoteDns": "DNS jarak jauh",
+        "remoteDnsOnly": "Gunakan hanya DNS jarak jauh Anda",
+        "remoteDnsOnlySubtitle": "Tidak ada server DNS cadangan untuk situs yang melalui proxy. Jika DNS Anda berhenti merespons, situs tersebut tidak akan terbuka.",
         "remoteDnsDomainStrategy": "Strategi domain DNS jarak jauh",
         "directDns": "Penyelesai server keluar (langsung)",
         "directDnsDomainStrategy": "Strategi domain keluar",
@@ -676,6 +720,7 @@
           "system": "Sistem",
           "gvisor": "gVisor"
         },
+        "tunNotWithKillSwitch": "Sistem dan Campuran tidak berfungsi dengan kill switch",
         "mixedPort": "Port proksi (SOCKS5/4, HTTP)",
         "tproxyPort": "Port proxy transparan",
         "directPort": "Port langsung",
@@ -936,6 +981,8 @@
       "downloading": "Mengunduh…",
       "installing": "Memulai pemasang…",
       "allowInstall": "Izinkan Hiddify memasang aplikasi di pengaturan yang terbuka, lalu coba lagi.",
+      "ready": "Pembaruan sudah diunduh dan siap dipasang.",
+      "install": "Pasang",
       "failed": "Pembaruan tidak dapat dipasang.",
       "openPage": "Buka halaman rilis",
       "tryAgain": "Coba lagi"
@@ -1117,6 +1164,21 @@
       "notEncrypted": "Log tidak terenkripsi",
       "title": "Hiddify mengalami crash terakhir kali",
       "msg": "Kirim laporan agar kami bisa memperbaikinya. Log ikut terkirim.",
+      "closedByDeviceTitle": "Perangkat Anda menutup Hiddify",
+      "closedByDeviceMsg": "VPN berhenti, tetapi ini bukan crash. Agar tetap aktif, matikan penghemat baterai untuk Hiddify, dan izinkan mulai otomatis jika ponsel Anda memiliki setelan itu.",
+      "closedByDeviceSteps": {
+        "msg": "VPN juga berhenti. Ini bukan crash. Untuk membantunya tetap aktif:",
+        "recents": "Biarkan di aplikasi terbaru",
+        "recentsMsg": "Jangan geser Hiddify hingga tertutup, atau kunci di sana.",
+        "battery": "Baterai",
+        "batteryMsg": "Biarkan Hiddify berjalan tanpa batasan.",
+        "batteryButton": "Nonaktifkan optimasi",
+        "autostart": "Mulai otomatis",
+        "autostartMsg": "Izinkan, jika ponsel Anda memiliki setelan itu.",
+        "appSettings": "Buka setelan aplikasi",
+        "sendReport": "Kirim laporan",
+        "dontShowAgain": "Jangan tampilkan lagi"
+      },
       "sendHiddify": "Kirim ke Hiddify",
       "sendHiddifyMsg": "Aplikasi mengunggah laporan sendiri",
       "sent": "Laporan terkirim. Terima kasih!",
@@ -1134,10 +1196,13 @@
         "prepareFailed": "Laporan tidak bisa disiapkan. Kembali dan coba lagi.",
         "uploading": "Mengunggah…",
         "save": "Simpan laporan",
-        "saveDesktopMsg": "Pilih tempat menyimpannya",
-        "saveMobileMsg": "Di menu, pilih Save to Files atau Downloads",
+        "saveMsg": "Pilih tempat menyimpannya",
         "openBot": "Buka bot dukungan dan ketuk Start",
         "openBotButton": "Buka bot",
+        "sendToBot": "Kirim laporan ke bot",
+        "sendToBotMsg": "Di menu, pilih Telegram, lalu bot",
+        "sendTelegram": "Kirim ke Telegram",
+        "download": "Unduh",
         "openMail": "Buka aplikasi email Anda",
         "openMailMsg": "Pesan baru ke $address dengan subjek yang sudah terisi",
         "openMailButton": "Buka email",
@@ -1292,6 +1357,12 @@
     "errorDetails": "Detail kesalahan",
     "reconnect": "Sambungkan kembali",
     "reconnectMsg": "Menyambungkan kembali untuk menerapkan perubahan…",
+    "forwarding": {
+      "title": "Penerusan IP di Windows memblokir VPN",
+      "message": "Fitur ini aktif untuk “${adapter}”. Mematikannya akan menghentikan hotspot seluler dan berbagi internet di adaptor itu. Hiddify menyalakannya lagi saat Anda memutuskan koneksi.",
+      "turnOff": "Matikan",
+      "failed": "Tidak dapat mematikan penerusan IP. Matikan hotspot seluler di Pengaturan Windows, lalu coba lagi."
+    },
     "health": {
       "title": "Pemeriksaan koneksi",
       "allGood": "Lalu lintas Anda tersambung",

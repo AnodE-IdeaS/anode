@@ -18,12 +18,17 @@ import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_migration.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/theme/system_color_schemes.dart';
+import 'package:hiddify/core/web/core_files.dart';
 import 'package:hiddify/core/widget/native_splash.dart';
 import 'package:hiddify/features/app/widget/app.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_profile_notifier.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/desktop_control/app_control_notifier.dart';
+import 'package:hiddify/features/home_widget/home_widget_background.dart';
+import 'package:hiddify/features/hotkeys/notifier/global_hotkeys_notifier.dart';
 import 'package:hiddify/features/log/data/log_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -33,12 +38,15 @@ import 'package:hiddify/features/window/notifier/window_notifier.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/riverpod_observer.dart';
 import 'package:hiddify/utils/utils.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 
 Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async {
   NativeSplash.preserve(widgetsBinding);
+  // in the browser the app's files are its core's: before anything opens one
+  useCoreFiles();
   // phase 1 — console and the in-memory history, before the folders are known
   logStart();
   FlutterError.onError = Logger.logFlutterError;
@@ -53,6 +61,8 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
     // Riverpod 3 retries failing providers by default; a failure must stay visible, as in Riverpod 2
     retry: (_, _) => null,
   );
+  // asked now, so the platform answers while the rest starts and the wait before runApp is rarely felt (#2862)
+  container.listen(systemColorSchemesProvider, (_, _) {});
 
   await _init("directories", () => _awaitListened(container, appDirectoriesProvider.future));
   // phase 2 — the folders exist, so app.log can be opened
@@ -60,6 +70,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   openAppCrashStore(container.read(appDirectoriesProvider).requireValue.workingDir.path);
 
   final appInfo = await _init("app info", () => _awaitListened(container, appInfoProvider.future));
+  await _safeInit("form factor", PlatformUtils.readFormFactor);
   await _init("preferences", () => _awaitListened(container, sharedPreferencesProvider.future));
   // The ring starts at a safe default and only now learns the size the user
   // picked, since nothing could be read from disk before this point.
@@ -100,7 +111,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
     if (!silentStart) {
       await container.read(windowNotifierProvider.notifier).show(focus: false);
     } else {
-      Logger.bootstrap.debug("silent start, remain hidden accessible via tray");
+      Logger.bootstrap.debug("silent start, the window controller left the window hidden or minimized");
     }
     await _init("auto start service", () => _awaitListened(container, autoStartNotifierProvider.future));
   }
@@ -116,6 +127,15 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   await _init("translations", () => _awaitListened(container, translationsProvider.future));
 
   await _init("database", () => _openDatabase(container));
+  // the widget's setting buttons, profile pick and subscription update run without the app
+  // (home_widget_background), with this build's env. Android starts them itself (WidgetTapWorker)
+  if (PlatformUtils.isAndroid || PlatformUtils.isIOS) {
+    await _safeInit("widget background", () async {
+      await useHomeWidgetAppGroup();
+      await HomeWidget.saveWidgetData<String>(homeWidgetEnvKey, env.name);
+      if (PlatformUtils.isIOS) await HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
+    });
+  }
 
   await _init("profile repository", () => _awaitListened(container, profileRepositoryProvider.future));
 
@@ -128,6 +148,15 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
     "chain profile unblocker",
     () => _awaitListened(container, chainProfileNotifierProvider(ChainType.unblocker).future),
   );
+  // kept listening: a hop whose profile is deleted, or that has none yet, takes the active one as soon as that
+  // changes. With no listener they are paused, and it was so only after the next start (#3085)
+  for (final type in ChainType.values) {
+    container.listen(
+      chainProfileNotifierProvider(type),
+      (_, _) {},
+      onError: (error, stackTrace) => Logger.bootstrap.warning("[chain profile] error", error, stackTrace),
+    );
+  }
   await _safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init());
 
   // Eagerly listen to activeProxyNotifierProvider to force synchronous evaluation in microtasks,
@@ -141,13 +170,26 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
         () => container.read(connectionNotifierProvider.notifier).restoreConnectionOnStartup(),
         timeout: 5000,
       );
-      // nothing at start waits for the tray: it rebuilds on every connection change, and a
-      // connection restored just above keeps it rebuilding for a while (it used to time out here)
+      // nothing at start waits for the tray: it updates on every connection change, and a
+      // connection restored just above keeps it updating for a while (it used to time out here).
+      // Only its first update reaches this listener; later failures are logged by the notifier.
       container.listen(systemTrayNotifierProvider, (_, next) {
         if (next case AsyncError(:final error, :final stackTrace)) {
           Logger.bootstrap.error("[system tray] error", error, stackTrace);
         }
       }, fireImmediately: true);
+      // control from the command line (HiddifyCli app ...): listens on the core, waits for nothing
+      container.listen(appControlNotifierProvider, (_, next) {
+        if (next case AsyncError(:final error, :final stackTrace)) {
+          Logger.bootstrap.warning("[app control] error", error, stackTrace);
+        }
+      });
+      // the global hotkeys the user set (Settings > General): waits for nothing, failures are logged
+      container.listen(
+        globalHotkeysNotifierProvider,
+        (_, _) {},
+        onError: (error, stackTrace) => Logger.bootstrap.warning("[hotkeys] error", error, stackTrace),
+      );
     }
 
     if (PlatformUtils.isAndroid) {
@@ -156,6 +198,15 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
       });
     }
   }
+
+  // the first frame is drawn in the system's colors (Material You), not in the default blue that changed a
+  // moment later (#2862); a late answer only brings back that change, so it holds the app for a second at most
+  await _safeInit("system colors", () => _awaitListened(container, systemColorSchemesProvider.future), timeout: 1000);
+
+  // the home title draws the logo in the app's first frame, so it must be decoded by then (#2800); if this
+  // fails or is slow (on the web the asset is a network request) the logo only appears a moment later, as
+  // before, so it never stops the app and holds it for a second at most
+  await _safeInit("logo", NativeSplash.precacheLogo, timeout: 1000);
 
   Logger.bootstrap.info("bootstrap took [${stopWatch.elapsedMilliseconds}ms]");
   stopWatch.stop();

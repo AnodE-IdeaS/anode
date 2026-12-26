@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:hiddify/core/logger/ring/log_ring.dart';
 import 'package:hiddify/core/model/region.dart';
@@ -6,8 +8,10 @@ import 'package:hiddify/core/utils/preferences_utils.dart';
 import 'package:hiddify/features/app_based_routing/model/per_app_proxy_mode.dart';
 import 'package:hiddify/features/profile/model/profile_sort_enum.dart';
 import 'package:hiddify/features/window/notifier/window_notifier.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/legacy.dart' show StateNotifierProvider;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,6 +50,20 @@ abstract class Preferences {
   // core keeps the main group's last pick over the mode, also across a restart (#2522).
   static final autoModeSelectPending = PreferencesNotifier.create<bool, bool>("auto_mode_select_pending", false);
 
+  /// The user's last pick in each selectable proxy group, by group tag. On the desktop each service
+  /// mode can run its own core (the VPN service, the proxy engine), and each core remembers only the
+  /// picks made in it: this one is shared by them all (#3078).
+  static final selectedProxies = PreferencesNotifier.create<Map<String, String>, String>(
+    "selected_proxies",
+    const {},
+    mapFrom: (value) => Map<String, String>.from(jsonDecode(value) as Map),
+    mapTo: jsonEncode,
+  );
+
+  // Set once the system's own screen recording prompt was shown: it shows only once, so after that
+  // the app explains where to turn the permission on.
+  static final screenRecordingAsked = PreferencesNotifier.create<bool, bool>("screen_recording_asked", false);
+
   static final includeApps = PreferencesNotifier.create<List<String>, List<String>>(
     "per_app_proxy_include_list",
     <String>[],
@@ -65,8 +83,17 @@ abstract class Preferences {
   /// The newest crash report the user was offered, by name, so each crash is offered once.
   static final lastSeenCrashReport = PreferencesNotifier.create<String, String>("last_seen_crash_report", "");
 
+  /// When that report's crash happened (RFC 3339, UTC): a crash from before it is not offered
+  /// either, so an older report never comes back once a newer one was offered (#2852). The first
+  /// start of a new version sets it to its own time: older crashes are the old version's (#3037).
+  static final lastSeenCrashAt = PreferencesNotifier.create<String, String>("last_seen_crash_at", "");
+
   /// The app version that last looked at the crash reports: a crash from an older version is dropped.
   static final crashReportsVersion = PreferencesNotifier.create<String, String>("crash_reports_version", "");
+
+  /// "Don't show again" on the dialog that says the device closed Hiddify: such an end of a run is
+  /// not shown any more; a crash still is.
+  static final hideClosedByDevice = PreferencesNotifier.create<bool, bool>("hide_closed_by_device", false);
 
   static final windowPosition = PreferencesNotifier.create<Offset?, String?>(
     "window_position",
@@ -92,7 +119,15 @@ abstract class Preferences {
     mapTo: (value) => "${value.width},${value.height}",
   );
 
+  /// Android: the exported shortcut activity connects and disconnects, for launchers' shortcuts,
+  /// Tasker and other apps; off, it only opens the app. Android cannot tell who asked, so it is all
+  /// or none. Read natively (Settings.externalControl).
+  static final externalControl = PreferencesNotifier.create<bool, bool>("external_control", true);
+
   static final silentStart = PreferencesNotifier.create<bool, bool>("silent_start", false);
+
+  /// Desktop: a hidden window keeps its Dock icon (macOS) or its taskbar button (Windows, Linux).
+  static final keepInDock = PreferencesNotifier.create<bool, bool>("keep_in_dock", false);
 
   static final disableMemoryLimit = PreferencesNotifier.create<bool, bool>(
     "disable_memory_limit",
@@ -119,6 +154,14 @@ abstract class Preferences {
     (ref) => ref.watch(perAppProxyEnabled) ? ref.watch(perAppProxyMode) : null,
   );
 
+  /// The rows the quick settings sheet shows, by key: `mode`, `combine` (ConfigOptions.combineNetworks)
+  /// and the QuickToggle keys (the kill switch keeps its own
+  /// ConfigOptions.killSwitchInQuickSettings). The defaults are the rows it always had.
+  static final quickSettingsItems = PreferencesNotifier.create<List<String>, List<String>>(
+    "quick_settings_items",
+    <String>["mode", "lan", "extra", "unblocker"],
+  );
+
   static final markNewProfileActive = PreferencesNotifier.create<bool, bool>("mark_new_profile_active", true);
 
   static final dynamicNotification = PreferencesNotifier.create<bool, bool>("dynamic_notification", true);
@@ -127,13 +170,13 @@ abstract class Preferences {
   /// too, not only to stable releases.
   static final betaUpdates = PreferencesNotifier.create<bool, bool>("beta_updates", false);
 
+  /// Whether a copy that updates itself (outside a store) looks for a new version on its own, once a
+  /// day after the start. A check from About runs either way.
+  static final autoCheckUpdates = PreferencesNotifier.create<bool, bool>("auto_check_updates", true);
+
   /// The dev build (version+build) that last joined the beta channel on its own, so that a dev
   /// build joins it once and the user can still leave it.
   static final betaUpdatesJoinedBy = PreferencesNotifier.create<String, String>("beta_updates_joined_by", "");
-
-  /// Keeps the connect button still and stops the decorative loops, as the system's own reduce
-  /// motion setting does: less CPU, and so battery, on a laptop or an old phone.
-  static final reduceAnimations = PreferencesNotifier.create<bool, bool>("reduce_animations", false);
 
   static final startedByUser = PreferencesNotifier.create<bool, bool>("started_by_user", false);
 
@@ -165,6 +208,14 @@ abstract class Preferences {
   static final warpConsentGiven = PreferencesNotifier.create<bool, bool>("warp-consent-given", false);
 
   static final psiphonConsentGiven = PreferencesNotifier.create<bool, bool>("psiphon-consent-given", false);
+
+  /// Whether the user agreed to the terms of [mode]'s provider (WARP, Psiphon); null for a mode
+  /// with no terms.
+  static StateNotifierProvider<PreferencesNotifier<bool, bool>, bool>? chainConsent(ChainMode mode) => switch (mode) {
+    ChainMode.warp => warpConsentGiven,
+    ChainMode.psiphon => psiphonConsentGiven,
+    ChainMode.profile => null,
+  };
 
   /// How many records the in-memory log ring keeps. Saved, so a size picked
   /// once while chasing a bug is still there on the next run.

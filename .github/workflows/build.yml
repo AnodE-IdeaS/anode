@@ -5,7 +5,8 @@
 #             ├─ android  (build-android.yml)  │
 #   codegen ──┼─ linux    (build-linux.yml)    ├─► release ──► draft ──► virustotal-draft
 #             ├─ windows  (build-windows.yml)  │      ├─► google-play
-#             ├─ macos    (build-macos.yml)    │      └─► virustotal-release
+#             ├─ macos    (build-macos.yml)    │      ├─► virustotal-release
+#             │                                │      └─► fdroid (fdroid-repo.yml, prod only)
 #             └─ ios      (build-ios.yml) ─────┴─► testflight (testflight.yml), prune-caches
 #                 (every publishing job waits for the tests and all five builds)
 #
@@ -40,8 +41,9 @@ on:
         default: dev
       platforms:
         description: >-
-          all, ipa-apk to build only the iOS IPA and the Android APKs, apk for the APKs alone or
-          aab for the Google Play bundle alone (to fix those quickly). These publish nothing: no release, draft, store upload or cache pruning.
+          all, ipa-apk to build only the iOS IPA and the Android APKs, apk for the APKs alone,
+          aab for the Google Play bundle alone, windows for the Windows build alone, or macos-windows
+          for the macOS and Windows builds (to fix those quickly). These publish nothing: no release, draft, store upload or cache pruning.
         type: string
         default: all
 
@@ -56,9 +58,9 @@ jobs:
     outputs:
       build-number: ${{ steps.build-number.outputs.build }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      # One build number for the store builds of this run (Android, iOS, macOS), found here once
+      # One build number for all the builds of this run, found here once
       # so the platforms cannot disagree: one more than the highest number a store took.
       - name: Find the next build number
         id: build-number
@@ -82,7 +84,7 @@ jobs:
           test -s "$RUNNER_TEMP/generated-files.txt"
           tar -czf generated-code.tar.gz -T "$RUNNER_TEMP/generated-files.txt"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: generated-code
           path: generated-code.tar.gz
@@ -99,7 +101,7 @@ jobs:
     env:
       CHANNEL: ${{ inputs.channel }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-flutter
         with:
@@ -116,6 +118,7 @@ jobs:
   # ---- Builds ----
 
   android:
+    if: inputs.platforms != 'windows' && inputs.platforms != 'macos-windows'
     needs: codegen
     uses: ./.github/workflows/build-android.yml
     secrets: inherit
@@ -146,7 +149,7 @@ jobs:
       build-number: ${{ needs.codegen.outputs.build-number }}
 
   windows:
-    if: inputs.platforms == 'all'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'macos-windows'
     needs: codegen
     uses: ./.github/workflows/build-windows.yml
     secrets: inherit
@@ -160,7 +163,7 @@ jobs:
     with: *build-inputs
 
   macos:
-    if: inputs.platforms == 'all'
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos-windows'
     needs: codegen
     uses: ./.github/workflows/build-macos.yml
     secrets: inherit
@@ -189,7 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # The MSIX ships CI-signed; windows-store-sync.yml replaces it with the Store-signed
       # copy once the version uploaded in Partner Center is live.
@@ -211,7 +214,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Warn about failed builds
         if: contains(needs.*.result, 'failure')
@@ -285,6 +288,19 @@ jobs:
               gh cache delete "$id"
               echo "  $key ($ref, last used $accessed)"
             done
+
+  # The self-hosted F-Droid repo, from the APKs of the release just published: prod versions only,
+  # never the draft or a .dev tag. Called here because a release made with GITHUB_TOKEN starts no
+  # `release: published` workflow.
+  fdroid:
+    if: inputs.channel == 'prod'
+    needs: release
+    uses: ./.github/workflows/fdroid-repo.yml
+    secrets: inherit
+    permissions:
+      contents: write
+    with:
+      tag: ${{ inputs.tag-name }}
 
   # ---- VirusTotal badges in the release notes ----
 

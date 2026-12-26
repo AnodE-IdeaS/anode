@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_ports.dart';
 import 'package:hiddify/hiddifycore/core_interface/windows_crash.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
+import 'package:hiddify/utils/platform_utils.dart';
 import 'package:path/path.dart' as p;
 
 final _logger = infraLogger('CoreProcess');
@@ -32,9 +34,18 @@ class CoreProcessException implements Exception {
 /// this process holds the other end and never writes to it, so it closes when the UI exits, even
 /// when the UI crashes or is killed. The core also watches the UI's process id.
 class CoreProcess {
-  CoreProcess._(this._process, this.serverCertificatePem, this._crashFile, this._stderrTail, this._startedAt);
+  CoreProcess._(
+    this._process,
+    this.serverCertificatePem,
+    this.port,
+    this._crashFile,
+    this._stderrTail,
+    this._startedAt,
+  );
 
   static const _readyPrefix = 'HIDDIFY_CORE_READY ';
+  // before the ready line: the address the core listens on (hiddify-core cmd/cmd_core.go)
+  static const _listenPrefix = 'HIDDIFY_CORE_LISTEN ';
   static const _errorPrefix = 'HIDDIFY_CORE_ERROR ';
   static const _secretEnv = 'HIDDIFY_CORE_SECRET';
   // The setup loads the core's data and can take a while on a slow disk.
@@ -57,6 +68,9 @@ class CoreProcess {
   /// The gRPC server certificate (PEM), empty without TLS.
   final String serverCertificatePem;
 
+  /// The port its gRPC server listens on: the one the core reports, else the one it was given.
+  final int port;
+
   bool _stopping = false;
 
   int get processId => _process.pid;
@@ -72,11 +86,11 @@ class CoreProcess {
     if (Platform.environment.containsKey('FLUTTER_TEST')) return null;
     final directory = p.dirname(Platform.resolvedExecutable);
     final String path;
-    if (Platform.isWindows) {
+    if (PlatformUtils.isWindows) {
       path = p.join(directory, 'HiddifyCoreEngine.exe');
-    } else if (Platform.isMacOS) {
+    } else if (PlatformUtils.isMacOS) {
       path = p.normalize(p.join(directory, '..', 'Helpers', 'Hiddify Core.app', 'Contents', 'MacOS', 'Hiddify'));
-    } else if (Platform.isLinux) {
+    } else if (PlatformUtils.isLinux) {
       path = p.join(directory, 'HiddifyCli');
     } else {
       return null;
@@ -126,9 +140,12 @@ class CoreProcess {
     final crashFile = File(p.join(workingDir, 'data', 'stderr${SetupMode.valueOf(mode)?.name ?? mode}.log'));
     final stderrTail = <String>[];
     final ready = Completer<String>();
+    var port = CorePorts.portOf(listen);
     // Both pipes are read to the end: a full pipe would block the core.
     process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-      if (!ready.isCompleted && line.startsWith(_readyPrefix)) {
+      if (!ready.isCompleted && line.startsWith(_listenPrefix)) {
+        port = CorePorts.portOf(line.substring(_listenPrefix.length).trim()) ?? port;
+      } else if (!ready.isCompleted && line.startsWith(_readyPrefix)) {
         ready.complete(line.substring(_readyPrefix.length).trim());
       } else if (!ready.isCompleted && line.startsWith(_errorPrefix)) {
         ready.completeError(CoreProcessException(line.substring(_errorPrefix.length)));
@@ -168,6 +185,7 @@ class CoreProcess {
       return CoreProcess._(
         process,
         certificate.isEmpty ? '' : utf8.decode(base64.decode(certificate)),
+        port ?? 0,
         crashFile,
         stderrTail,
         startedAt,
@@ -186,7 +204,7 @@ class CoreProcess {
   /// null. Read it right after the exit: a restarted core moves the file into its crash reports.
   Future<String?> crashReason() async {
     final fromOutput = await crashReasonOf(_crashFile, _stderrTail, _startedAt);
-    if (fromOutput != null || !Platform.isWindows) return fromOutput;
+    if (fromOutput != null || !PlatformUtils.isWindows) return fromOutput;
     return WindowsCrash.reason(processId, await exitCode);
   }
 

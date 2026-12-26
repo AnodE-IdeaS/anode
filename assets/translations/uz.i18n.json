@@ -285,22 +285,14 @@
         "copy": "Nusxalash",
         "shareFile": "Ulashish",
         "saveFile": "Saqlash",
-        "tooLargeToCopy": "Vaqtinchalik xotira uchun juda katta: uni fayl sifatida ulashing yoki saqlang",
-        "toTv": {
-          "button": "Televizorga yuborish",
-          "scanHint": "Televizorda Hiddify’ni oching va profil qo‘shish uchun + tugmasini bosing, so‘ng ko‘rsatilgan kodni skanerlang. Ikkala qurilma bir xil Wi-Fi’da bo‘lishi kerak.",
-          "sent": "Yuborildi. Qo‘shish uchun televizorda “Import qilish” tugmasini bosing.",
-          "notTvCode": "Bu Hiddify televizor kodi emas. Uni ko‘rsatish uchun televizorda profil qo‘shish uchun + tugmasini bosing.",
-          "expired": "Televizor bu kod bilan endi havola qabul qilmaydi. Televizorda profil qo‘shish oynasini qayta oching va yangi kodni skanerlang.",
-          "busy": "Televizorda juda ko‘p havola kutmoqda. Ularni televizorda import qiling yoki bekor qiling, so‘ng qayta urinib ko‘ring.",
-          "unreachable": "Televizorga yetib bo‘lmadi. Telefon va televizor bir xil Wi-Fi tarmog‘ida ekanini tekshiring."
-        }
+        "tooLargeToCopy": "Vaqtinchalik xotira uchun juda katta: uni fayl sifatida ulashing yoki saqlang"
       },
       "msg": {
         "save": {
           "success": "Profil saqlandi"
         },
         "invalidUrl": "URL noto‘g‘ri",
+        "skippedLinks": "O‘qib bo‘lmagan konfiguratsiyalar: ${count}\n${reason}",
         "add": {
           "failure": "Profil qo‘shib bo‘lmadi"
         },
@@ -426,8 +418,6 @@
         },
         "enableAnalytics": "Analitikani yoqish",
         "enableAnalyticsMsg": "Ilovani yaxshilashga yordam berish uchun qurilmangizdan analitika va ishdan chiqish hisobotlarini yuborish",
-        "reduceAnimations": "Animatsiyalarni kamaytirish",
-        "reduceAnimationsMsg": "Batareyani tejash uchun ulangan paytda ulanish tugmasi atrofidagi yorug‘likni harakatsiz qoldirish",
         "dynamicNotification": "Bildirishnomada tezlikni ko‘rsatish",
         "hapticFeedback": "Tebranish bilan javob",
         "alwaysOnVpn": "Doim yoqilgan VPN",
@@ -936,6 +926,8 @@
       "downloading": "Yuklab olinmoqda…",
       "installing": "O‘rnatuvchi ishga tushmoqda…",
       "allowInstall": "Ochilgan sozlamalarda Hiddify’ga ilovalarni o‘rnatishga ruxsat bering, so‘ng qayta urinib ko‘ring.",
+      "ready": "Yangilanish yuklab olindi va oʻrnatishga tayyor.",
+      "install": "Oʻrnatish",
       "failed": "Yangilanishni o‘rnatib bo‘lmadi.",
       "openPage": "Reliz sahifasini ochish",
       "tryAgain": "Qayta urinib ko‘rish"
@@ -1134,10 +1126,13 @@
         "prepareFailed": "Hisobotni tayyorlab boʻlmadi. Orqaga qaytib, qayta urinib koʻring.",
         "uploading": "Yuklanmoqda…",
         "save": "Hisobotni saqlang",
-        "saveDesktopMsg": "Qayerda saqlashni tanlang",
-        "saveMobileMsg": "Menyudan Save to Files yoki Downloads ni tanlang",
+        "saveMsg": "Qayerda saqlashni tanlang",
         "openBot": "Yordam botini ochib, Start ni bosing",
         "openBotButton": "Botni ochish",
+        "sendToBot": "Hisobotni botga yuboring",
+        "sendToBotMsg": "Menyudan Telegram, keyin botni tanlang",
+        "sendTelegram": "Telegram'ga yuborish",
+        "download": "Yuklab olish",
         "openMail": "Email ilovangizni oching",
         "openMailMsg": "Mavzusi toʻldirilgan, $address manziliga yangi xat",
         "openMailButton": "Emailni ochish",
@@ -1292,6 +1287,12 @@
     "errorDetails": "Xato tafsilotlari",
     "reconnect": "Qayta ulanish",
     "reconnectMsg": "O‘zgarishlarni qo‘llash uchun qayta ulanmoqda…",
+    "forwarding": {
+      "title": "Windows’dagi IP yo‘naltirish VPN’ni to‘sib qo‘ymoqda",
+      "message": "U “${adapter}” uchun yoqilgan. O‘chirsangiz, undagi mobil hotspot va internet ulashish to‘xtaydi. Uzilganingizda Hiddify uni qayta yoqadi.",
+      "turnOff": "O‘chirib qo‘yish",
+      "failed": "IP yo‘naltirishni o‘chirib bo‘lmadi. Windows sozlamalarida mobil hotspotni o‘chiring va qayta urinib ko‘ring."
+    },
     "health": {
       "title": "Ulanishni tekshirish",
       "allGood": "Trafigingiz o‘tmoqda",

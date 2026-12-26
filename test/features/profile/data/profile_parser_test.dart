@@ -536,6 +536,42 @@ void main() {
       }
     });
 
+    test("an expiry that cannot be an instant is no expiry, not expired (#2356)", () {
+      for (final expire in ["1", "7", "30", "999999999"]) {
+        expectRemote(
+          parseRemoteWithHeaders({
+            "profile-title": "p",
+            "subscription-userinfo": "upload=0;download=0;total=5368709120;expire=$expire",
+          }),
+          (rp) {
+            expect(rp.subInfo!.isExpired, isFalse, reason: "expire=$expire");
+            expect(rp.subInfo!.hasNoExpiry, isTrue, reason: "expire=$expire");
+            expect(
+              rp.subInfo!.expire,
+              equals(DateTime.fromMillisecondsSinceEpoch(ProfileParser.infiniteTimeThreshold * 1000)),
+            );
+          },
+        );
+      }
+    });
+
+    test("a real expiry is kept, past or future (#2356)", () {
+      final inSevenDays = DateTime.now().add(const Duration(days: 7)).millisecondsSinceEpoch ~/ 1000;
+      for (final (expire, expired) in [(inSevenDays, false), (ProfileParser.minimumExpireTimestamp, true)]) {
+        expectRemote(
+          parseRemoteWithHeaders({
+            "profile-title": "p",
+            "subscription-userinfo": "upload=0;download=0;total=5368709120;expire=$expire",
+          }),
+          (rp) {
+            expect(rp.subInfo!.expire, equals(DateTime.fromMillisecondsSinceEpoch(expire * 1000)));
+            expect(rp.subInfo!.isExpired, equals(expired));
+            expect(rp.subInfo!.hasNoExpiry, isFalse);
+          },
+        );
+      }
+    });
+
     test("decimals are truncated to int", () {
       expectRemote(
         parseRemoteWithHeaders({
@@ -739,14 +775,14 @@ void main() {
   });
 
   group("profileOverride - block-quic header (#2735)", () {
-    test("true or 1 turns it on, as a bool", () {
-      expect(decodeOverride(headers: {"block-quic": "true"})["block-quic"], isTrue);
-      expect(decodeOverride(headers: {"block-quic": " 1 "})["block-quic"], isTrue);
-      expect(decodeOverride(headers: {"block-quic": "TRUE"})["block-quic"], isTrue);
+    test("false, 0 or off turns it off, as a bool", () {
+      expect(decodeOverride(headers: {"block-quic": "false"})["block-quic"], isFalse);
+      expect(decodeOverride(headers: {"block-quic": " 0 "})["block-quic"], isFalse);
+      expect(decodeOverride(headers: {"block-quic": "OFF"})["block-quic"], isFalse);
     });
 
-    test("anything else is no header: a subscription cannot turn it off", () {
-      for (final value in ["false", "0", "yes", "", "quic"]) {
+    test("anything else is no header: a subscription cannot turn it on against the user", () {
+      for (final value in ["true", "1", "yes", "", "quic"]) {
         expect(decodeOverride(headers: {"block-quic": value}).containsKey("block-quic"), isFalse, reason: value);
       }
     });
@@ -760,6 +796,41 @@ void main() {
       expect(remote.getOrElse((_) => {})["block-quic"], "true");
       final content = ProfileParser.populateHeaders(content: "#block-quic: true\nvless://x@1.2.3.4:443#a");
       expect(content.getOrElse((_) => {})["block-quic"], "true");
+    });
+  });
+
+  group("profileOverride - connection-test-url header (#2591)", () {
+    test("an http(s) URL is the profile's test URL", () {
+      expect(
+        decodeOverride(headers: {"connection-test-url": " https://example.org/ "})["connection-test-url"],
+        "https://example.org/",
+      );
+      expect(
+        decodeOverride(headers: {"connection-test-url": "http://example.org"})["connection-test-url"],
+        "http://example.org",
+      );
+    });
+
+    test("anything else is no header", () {
+      for (final value in ["", "example.org", "ftp://example.org", "https://", "not a url"]) {
+        expect(
+          decodeOverride(headers: {"connection-test-url": value}).containsKey("connection-test-url"),
+          isFalse,
+          reason: value,
+        );
+      }
+    });
+
+    test("is kept from the HTTP headers and from a content line", () {
+      final remote = ProfileParser.populateHeaders(
+        content: '',
+        remoteHeaders: {"connection-test-url": "https://example.org"},
+      );
+      expect(remote.getOrElse((_) => {})["connection-test-url"], "https://example.org");
+      final content = ProfileParser.populateHeaders(
+        content: "//connection-test-url: https://example.org\nvless://x@1.2.3.4:443#a",
+      );
+      expect(content.getOrElse((_) => {})["connection-test-url"], "https://example.org");
     });
   });
 

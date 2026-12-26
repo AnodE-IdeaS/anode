@@ -4,6 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/environment.dart';
+import 'package:hiddify/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 @JsonEnum(valueField: 'key')
@@ -24,26 +25,78 @@ enum ServiceMode {
 
   /// The Mac App Store build: its VPN is the Network Extension, and its sandbox can not set the
   /// system proxy.
-  static bool get _macAppStore => Platform.isMacOS && Release.read() == Release.appStore;
+  static bool get _macAppStore => PlatformUtils.isMacOS && Release.read() == Release.appStore;
 
-  /// VPN everywhere: on desktop it asks for administrator permission once when connecting, and
-  /// the user can switch to the system proxy from that prompt instead.
-  static ServiceMode get defaultMode => tun;
+  /// VPN everywhere there is one: on desktop it asks for administrator permission once when
+  /// connecting, and the user can switch to the system proxy from that prompt instead. A proxy where
+  /// there is none: in a browser (the core runs on its server) and in the iOS Simulator.
+  static ServiceMode get defaultMode => PlatformUtils.hasVpn ? tun : proxy;
+
+  /// Linux sets the system proxy through GNOME's gsettings or KDE's kwriteconfig (hiddify-sing-box
+  /// common/settings/proxy_linux.go). A desktop with neither, such as unkernel's Debian or a bare
+  /// window manager, has no system proxy to set: the mode failed every connect with "initialize
+  /// system proxy: unsupported desktop environment", so it is not offered there.
+  static final bool _linuxCanSetSystemProxy = () {
+    final path = (Platform.environment['PATH'] ?? '').split(':').where((dir) => dir.isNotEmpty);
+    return const [
+      'gsettings',
+      'kwriteconfig6',
+      'kwriteconfig5',
+    ].any((program) => path.any((dir) => File('$dir/$program').existsSync()));
+  }();
+
+  /// Router mode is the TUN with auto_redirect, whose nftables chains need the kernel's nf_tables
+  /// (hiddify-core v2/config/router_mode.go). A kernel without it, such as unkernel's, failed every
+  /// connect with "missing nftables support: create inet nat chain", so the mode is not offered
+  /// there. The kernel has it when the module is loaded or built in (/sys/module), or can load it:
+  /// modules.dep and modules.builtin list it, and OpenWrt keeps its modules flat in the release's
+  /// directory. Reading these needs no root.
+  static final bool _linuxHasNftables = () {
+    const module = 'nf_tables';
+    if (Directory('/sys/module/$module').existsSync()) return true;
+    final String release;
+    try {
+      release = File('/proc/sys/kernel/osrelease').readAsStringSync().trim();
+    } on FileSystemException {
+      return false;
+    }
+    final dir = '/lib/modules/$release';
+    if (File('$dir/$module.ko').existsSync()) return true;
+    for (final list in const ['modules.dep', 'modules.builtin']) {
+      try {
+        if (File('$dir/$list').readAsStringSync().contains('/$module.ko')) return true;
+      } on FileSystemException {
+        // not there: the next list, or the kernel has no such module
+      }
+    }
+    return false;
+  }();
 
   /// supported service mode based on platform, use this instead of [values] in UI
   static List<ServiceMode> get choices {
-    if (Platform.isLinux) {
-      return values;
-    } else if (Platform.isWindows) {
+    if (!PlatformUtils.hasVpn) return [proxy];
+    if (PlatformUtils.isLinux) {
+      return values
+          .where((mode) => (mode != systemProxy || _linuxCanSetSystemProxy) && (mode != router || _linuxHasNftables))
+          .toList();
+    } else if (PlatformUtils.isWindows) {
       return [proxy, systemProxy, tun];
     } else if (_macAppStore) {
       return [proxy, tun];
-    } else if (Platform.isMacOS) {
+    } else if (PlatformUtils.isMacOS) {
       return [proxy, systemProxy, tun];
     }
     // mobile
     return [proxy, tun];
   }
+
+  /// The mode a connection runs in: the kill switch turns the proxy modes into VPN mode
+  /// (ConfigOptionRepository.withKillSwitch); router mode stays, it is a VPN for the network.
+  ServiceMode effective({required bool killSwitch}) => switch (this) {
+    // in a browser or the iOS Simulator there is no VPN to turn it into
+    proxy || systemProxy when killSwitch && PlatformUtils.hasVpn => tun,
+    _ => this,
+  };
 
   // bool get isExperimental => switch (this) {
   //       tun => PlatformUtils.isDesktop,
@@ -100,7 +153,11 @@ enum DefaultProxy {
   spread("spread"),
   firstAlive("first-alive"),
   gaming("gaming"),
-  streaming("streaming");
+  streaming("streaming"),
+
+  /// The server that moves a test download fastest, not the one with the lowest ping (#2939): the core
+  /// turns its transfer check on for it and ranks by how long each server took.
+  speed("speed");
 
   const DefaultProxy(this.key);
 
@@ -133,6 +190,7 @@ enum DefaultProxy {
     firstAlive => t.pages.settings.autoSelect.firstAlive,
     gaming => t.pages.settings.autoSelect.gaming,
     streaming => t.pages.settings.autoSelect.streaming,
+    speed => t.pages.settings.autoSelect.speed,
   };
 
   String describe(TranslationsEn t) => switch (this) {
@@ -142,6 +200,7 @@ enum DefaultProxy {
     firstAlive => t.pages.settings.autoSelect.firstAliveDescription,
     gaming => t.pages.settings.autoSelect.gamingDescription,
     streaming => t.pages.settings.autoSelect.streamingDescription,
+    speed => t.pages.settings.autoSelect.speedDescription,
   };
 }
 
@@ -181,39 +240,6 @@ enum IPv6Mode {
   };
 }
 
-/// Whether QUIC bound for the proxy is rejected, so apps fall back to TCP at once (#2735). Left to
-/// the profile unless chosen: a subscription's `block-quic` header then turns it on.
-enum BlockQuicMode {
-  profile("profile"),
-  on("on"),
-  off("off");
-
-  const BlockQuicMode(this.key);
-
-  final String key;
-
-  static BlockQuicMode fromKey(String? key) => values.firstWhere((e) => e.key == key, orElse: () => profile);
-
-  /// The core's `block-quic`: null leaves it to the profile.
-  bool? get blockQuic => switch (this) {
-    profile => null,
-    on => true,
-    off => false,
-  };
-
-  String present(TranslationsEn t) => switch (this) {
-    profile => t.pages.settings.routing.blockQuicModes.profile,
-    on => t.pages.settings.routing.blockQuicModes.on,
-    off => t.pages.settings.routing.blockQuicModes.off,
-  };
-
-  String describe(TranslationsEn t) => switch (this) {
-    profile => t.pages.settings.routing.blockQuicModes.profileDescription,
-    on => t.pages.settings.routing.blockQuicModes.onDescription,
-    off => t.pages.settings.routing.blockQuicModes.offDescription,
-  };
-}
-
 @JsonEnum(valueField: 'key')
 enum DomainStrategy {
   auto(""),
@@ -235,17 +261,21 @@ enum DomainStrategy {
   };
 }
 
-/// The TUN's TCP/IP stack. [sing15] is sing-tun's own stack, the default since sing-box 1.15: the
-/// core then sends no `stack` option. The others are the legacy stacks, sent as chosen, kept for a
-/// user who needs one until sing-box 1.17 removes them.
 /// What a speed test of a proxy measures: its download, its upload, or both, one after the other.
 enum SpeedTestDirection { download, upload, both }
 
+/// The TUN's TCP/IP stack. [sing15] is sing-tun's own stack, the default since sing-box 1.15: the
+/// core then sends no `stack` option. The others are the legacy stacks, sent as chosen, kept for a
+/// user who needs one until sing-box 1.17 removes them.
 enum TunImplementation {
   sing15,
   mixed,
   system,
   gvisor;
+
+  /// Whether it runs under Apple's kill switch (includeAllNetworks). The core puts [sing15] in place
+  /// of one that does not (hiddify-core `AppleKillSwitchStack`).
+  bool get worksWithAppleKillSwitch => this != mixed && this != system;
 
   String present(TranslationsEn t) => switch (this) {
     sing15 => t.pages.settings.inbound.tunImplementations.sing15,
@@ -282,9 +312,8 @@ enum ChainMode {
 
   final String key;
 
-  // Modes offered in the UI. Using another profile as a chain hop is not supported by the core
-  // yet (it refuses "profile"), so it is hidden until then.
-  static const selectable = [psiphon, warp];
+  // Modes offered in the UI.
+  static const selectable = [psiphon, warp, profile];
 
   // A stored mode that is no longer selectable falls back to [fallback].
   static ChainMode fromStored(String name, ChainMode fallback) {
@@ -469,3 +498,80 @@ enum MuxProtocol { h2mux, smux, yamux }
 //     warpOverProxy => t.pages.settings.warp.detourModes.warpOverProxyExplain,
 //   };
 // }
+
+/// The protocols Psiphon tries (hiddify-core `protocol-mode`). In-proxy (Conduit) runs on UDP from
+/// the device, so it is offered on the unblocker hop only, where Psiphon is the first hop.
+@JsonEnum(valueField: 'key')
+enum PsiphonProtocolMode {
+  auto('auto'),
+  direct('direct'),
+  cdn('cdn'),
+  inproxy('inproxy');
+
+  const PsiphonProtocolMode(this.key);
+
+  final String key;
+
+  static const behindDetour = [auto, direct, cdn];
+
+  String present(Translations t) => switch (this) {
+    auto => t.pages.settings.chain.psiphon.protocolModes.auto,
+    direct => t.pages.settings.chain.psiphon.protocolModes.direct,
+    cdn => t.pages.settings.chain.psiphon.protocolModes.cdn,
+    inproxy => t.pages.settings.chain.psiphon.protocolModes.inproxy,
+  };
+}
+
+/// What to do with the connections that reach the TUN with no owning app (`unowned-tun`, Android).
+@JsonEnum(valueField: 'key')
+enum UnownedTun {
+  off(""),
+  block("block"),
+  bypass("bypass");
+
+  const UnownedTun(this.key);
+
+  final String key;
+
+  static UnownedTun fromKey(String? key) => values.firstWhere((v) => v.key == key, orElse: () => off);
+
+  String present(TranslationsEn t) => switch (this) {
+    off => t.pages.settings.routing.unownedTunModes.off,
+    block => t.pages.settings.routing.unownedTunModes.block,
+    bypass => t.pages.settings.routing.unownedTunModes.bypass,
+  };
+
+  String describe(TranslationsEn t) => switch (this) {
+    off => t.pages.settings.routing.unownedTunModes.offDescription,
+    block => t.pages.settings.routing.unownedTunModes.blockDescription,
+    bypass => t.pages.settings.routing.unownedTunModes.bypassDescription,
+  };
+}
+
+/// Where the traffic no routing rule matches goes (`default-outbound`, #2979): through the proxy,
+/// or direct, so only the rules' traffic (a few apps, for example) uses the proxy, or nowhere: the
+/// core refuses it, so only the rules' traffic connects (#3079).
+@JsonEnum(valueField: 'key')
+enum DefaultOutbound {
+  proxy("proxy"),
+  direct("direct"),
+  block("block");
+
+  const DefaultOutbound(this.key);
+
+  final String key;
+
+  static DefaultOutbound fromKey(String? key) => values.firstWhere((v) => v.key == key, orElse: () => proxy);
+
+  String present(TranslationsEn t) => switch (this) {
+    proxy => t.pages.settings.routing.defaultOutboundModes.proxy,
+    direct => t.pages.settings.routing.defaultOutboundModes.direct,
+    block => t.pages.settings.routing.defaultOutboundModes.block,
+  };
+
+  String describe(TranslationsEn t) => switch (this) {
+    proxy => t.pages.settings.routing.defaultOutboundModes.proxyDescription,
+    direct => t.pages.settings.routing.defaultOutboundModes.directDescription,
+    block => t.pages.settings.routing.defaultOutboundModes.blockDescription,
+  };
+}

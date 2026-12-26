@@ -6,6 +6,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
 import 'package:hiddify/core/widget/sliding_text.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
+import 'package:hiddify/features/chain/notifier/chain_switch.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_menu.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
@@ -17,14 +18,18 @@ import 'package:material_ui/material_ui.dart';
 /// Only one can be on: there is a single chain status, so switching one on switches the other off.
 /// The previous layout is [ChainQuickSettings]; the quick settings sheet picks between them.
 class ChainQuickToggles extends StatelessWidget {
-  const ChainQuickToggles({super.key});
+  const ChainQuickToggles({super.key, this.extraSecurity = true, this.unblocker = true});
+
+  /// Whether each row shows: the user picks the quick settings rows (Preferences.quickSettingsItems).
+  final bool extraSecurity;
+  final bool unblocker;
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     children: [
-      _ChainRow(type: ChainType.extraSecurity),
-      Divider(height: 2, thickness: 2),
-      _ChainRow(type: ChainType.unblocker),
+      if (extraSecurity) const _ChainRow(type: ChainType.extraSecurity),
+      if (extraSecurity && unblocker) const Divider(height: 2, thickness: 2),
+      if (unblocker) const _ChainRow(type: ChainType.unblocker),
     ],
   );
 }
@@ -84,9 +89,14 @@ class _ChainRow extends HookConsumerWidget {
       return timer.cancel;
     }, [on, mode]);
 
-    Future<void> setOn(bool value) => ref
-        .read(ConfigOptions.chainStatus.notifier)
-        .update(value ? ChainStatus.values.byName(type.name) : ChainStatus.off);
+    // turning it on asks for the terms of its mode's provider first
+    Future<void> setOn(bool value) async {
+      if (value) {
+        await turnOnChain(ref, type);
+      } else {
+        await ref.read(ConfigOptions.chainStatus.notifier).update(ChainStatus.off);
+      }
+    }
 
     final muted = scheme.onSurfaceVariant;
     return ListTile(

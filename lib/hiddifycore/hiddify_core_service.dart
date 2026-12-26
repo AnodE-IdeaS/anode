@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hiddify/core/directories/directories_provider.dart';
@@ -10,7 +11,9 @@ import 'package:hiddify/core/logger/core_logger.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/log/model/log_level.dart' as config_log_level;
+import 'package:hiddify/features/profile/model/skipped_links.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/hiddifycore/connection_proxy.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_wrapper_stub.dart'
     if (dart.library.io) 'package:hiddify/hiddifycore/core_interface/core_interface_wrapper.dart';
@@ -28,6 +31,26 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:logging/logging.dart' as logging;
 import 'package:rxdart/rxdart.dart';
 
+/// The request every start, reload and restart sends the core for the profile at [path].
+StartRequest coreStartRequest(String path, String name, bool disableMemoryLimit, {bool delayStart = false}) =>
+    StartRequest(configPath: path, configName: name, disableMemoryLimit: disableMemoryLimit, delayStart: delayStart);
+
+final _reloadLog = appLogger('core reload');
+
+/// Hot reloads the core behind [client], which keeps it (and its connections) running. False when
+/// the core can not (e.g. the TUN inbound changed) or the hot reload failed: the caller restarts
+/// it then. The app ([HiddifyCoreService.reload]) and the widget's background tap use it.
+Future<bool> hotReloadCore(CoreClient client, StartRequest request) async {
+  try {
+    final res = await client.hotReload(request);
+    if (res.messageType == MessageType.EMPTY) return true;
+    _reloadLog.info("hot reload not applied, restarting: ${res.messageType} ${res.message}");
+  } on GrpcError catch (e) {
+    _reloadLog.warning("hot reload failed, restarting: $e");
+  }
+  return false;
+}
+
 class HiddifyCoreService with InfraLogger {
   HiddifyCoreService(this.ref, {CoreInterface? core}) : core = core ?? getCoreInterface();
   final Ref ref;
@@ -39,6 +62,29 @@ class HiddifyCoreService with InfraLogger {
   final CallOptions? grpcOptions = null; //CallOptions(timeout: const Duration(milliseconds: 10000));
   final Map<String, StreamSubscription?> subscriptions = {};
   OutboundGroupList latest = OutboundGroupList();
+
+  /// The options last sent to the core, which the connection runs with: they tell its mode and port.
+  /// Null when this run of the app sent none: the connection was started from the tile, a shortcut
+  /// or the widget, or by the app before it was closed.
+  SingboxConfigOption? _sentOptions;
+
+  /// What the connection runs with, told by the widget's background engine (home_widget_background):
+  /// it does not start the connection, so [_sentOptions] is null there, and hears its status on iOS
+  /// alone (once the core is set up); its downloads go through the connection too.
+  /// Null when not connected.
+  SingboxConfigOption? followed;
+
+  /// How the core's downloads reach the connection while it runs, which they try first
+  /// (FetchUrlRequest.proxy and .vpn): where the user's other apps go, the names looked up by the
+  /// connection, not by this device (#2905). [noConnectionRoute] when not connected.
+  ConnectionRoute get connectionRoute => switch (statusController.valueOrNull) {
+    CoreStarted() || CoreWaiting() || CoreNoAvailableProxies() || CoreHotReloading() => connectionRouteOf(
+      // the core runs with the settings: it starts from the last ones sent, and a change of them
+      // reaches a running core
+      _sentOptions ?? followed ?? ref.read(ConfigOptions.singboxConfigOptions),
+    ),
+    _ => connectionRouteOf(followed),
+  };
 
   // Counts the stops the app sent, so a start knows when a stop came after it.
   final _stopRequests = BehaviorSubject<int>.seeded(0);
@@ -77,6 +123,72 @@ class HiddifyCoreService with InfraLogger {
         .run();
   }
 
+  /// Whether the app's own core is set up: false until a setup succeeds, and again once going to
+  /// the background has closed it.
+  bool _frontUp = false;
+
+  /// The downloads running in the app's own core (fetchUrl, downloadFile). Going to the background
+  /// does not close the core while one runs: the close would cancel it, and a download of the
+  /// update or of a subscription the user just added should go on when they switch to another app.
+  int _transfers = 0;
+
+  /// Going to the background left the core open for a running download: it is closed when the
+  /// last one ends, or kept, on its channel, when the app comes back first.
+  bool _closeDeferred = false;
+
+  /// Runs [transfer], a download in the app's own core, keeping the core open until it ends.
+  Future<T> _whileTransferring<T>(Future<T> Function() transfer) async {
+    _transfers++;
+    try {
+      return await transfer();
+    } finally {
+      _transfers--;
+      if (_transfers == 0 && _closeDeferred) unawaited(_inFrontOrder(_closeIfDeferred));
+    }
+  }
+
+  /// The client of the app's own core, for one call made now. It is taken once the setups and
+  /// closes asked for before have ended: going to the background (the file picker is another
+  /// screen) closes the core and coming back sets it up on a new channel, and a call made on the
+  /// old channel in between waited for a server that was gone, then failed with "Connection
+  /// shutting down" when the setup shut that channel (hiddify-app#2796). A core that is closed or
+  /// was never set up (its setup failed at start, hiddify-app#2707) is set up first, and so is one
+  /// that has gone since its setup (its process was given up on after crashing, desktop), which
+  /// only a setup starts again; a failed setup is the error.
+  Future<CoreClient> _front() => _inFrontOrder(() async {
+    if (!_frontUp || core.frontNeedsSetup) {
+      final setupResult = await _setup();
+      if (setupResult.getLeft().toNullable() case final failure?) throw CoreSetupFailure(failure);
+    }
+    return core.fgClient;
+  });
+
+  /// Makes [call], a one-shot call, on the app's own core. A core that has gone since its setup
+  /// without the app being told (its channel broke: on mobile nothing else notices, as
+  /// [CoreInterface.frontNeedsSetup] watches only a desktop core process) is set up again, and the
+  /// call made once more on the new channel. Without this every later call failed the same way
+  /// until going to the background and back set the core up.
+  Future<R> _onFront<R>(Future<R> Function(CoreClient client) call) async {
+    final client = await _front();
+    try {
+      return await call(client);
+    } catch (e) {
+      if (!_frontGone(client, e)) rethrow;
+      loggy.warning("the app's own core was gone, setting it up again: $e");
+      return call(await _front());
+    }
+  }
+
+  /// Whether [error], of a call made on [client], says the app's own core is gone; it is then set
+  /// up again by the next call, unless a setup already replaced that client.
+  bool _frontGone(CoreClient client, Object error) {
+    final gone =
+        isCoreGoneError(error) ||
+        (error is GrpcError && (error.message ?? '').contains('Connection shutting down'));
+    if (gone && identical(client, core.fgClient)) _frontUp = false;
+    return gone;
+  }
+
   /// validates config by path and save it
   ///
   /// [path] is used to save validated config
@@ -85,19 +197,24 @@ class HiddifyCoreService with InfraLogger {
 
   ///
   /// [hwid] opens an encodify text locked for this device.
-  TaskEither<String, Unit> validateConfigByPath(String path, String tempPath, bool debug, {String hwid = ''}) {
+  TaskEither<String, Unit> validateConfigByPath(
+    String path,
+    String tempPath,
+    bool debug, {
+    String hwid = '',
+    SkippedLinksCallback? onSkipped,
+  }) {
     return TaskEither(() async {
       final request = ParseRequest(tempPath: tempPath, configPath: path, debug: false, hwid: hwid);
       try {
-        final response = await core.fgClient.parse(request);
+        final response = await _onFront((c) => c.parse(request));
         if (response.responseCode != ResponseCode.OK) return left(_parseFailure(response));
+        if (response.skippedLinks > 0) {
+          loggy.warning("${response.skippedLinks} links could not be read, the first: ${response.skippedReason}");
+          onSkipped?.call((count: response.skippedLinks, reason: response.skippedReason));
+        }
       } catch (e) {
-        // the core may not be set up (its setup failed at start): a failed setup is the error to
-        // show, its client was never made (hiddify-app#2707)
-        final setupResult = await setup().run();
-        if (setupResult.isLeft()) return left(setupResult.getLeft().toNullable()!);
-        final response = await core.fgClient.parse(request);
-        if (response.responseCode != ResponseCode.OK) return left(_parseFailure(response));
+        return left(e.toString());
       }
       return right(unit);
     });
@@ -106,11 +223,16 @@ class HiddifyCoreService with InfraLogger {
   /// Turns the encrypted profile at [path] into a plain one with its decryption [password]. The
   /// response tells a wrong password by need_password.
   Future<ParseResponse> unlockConfig(String path, String password) =>
-      core.fgClient.parse(ParseRequest(tempPath: path, configPath: path, unlock: true, password: password));
+      _onFront((c) => c.parse(ParseRequest(tempPath: path, configPath: path, unlock: true, password: password)));
+
+  /// The diagnostics report the app's own core writes and encrypts (hiddify-core/v2/hcore/
+  /// diagnostics.go). A core that cannot be set up throws [CoreSetupFailure], which says why.
+  Future<ExportDiagnosticsResponse> exportDiagnostics(ExportDiagnosticsRequest request) async =>
+      (await _front()).exportDiagnostics(request);
 
   /// Decodes an encodify text of any method; [secrets] are tried in order on a locked one.
   Future<EncodifyDecodeResponse> encodifyDecode(String text, List<String> secrets) =>
-      core.fgClient.encodifyDecode(EncodifyDecodeRequest(text: text, secrets: secrets));
+      _onFront((c) => c.encodifyDecode(EncodifyDecodeRequest(text: text, secrets: secrets)));
 
   /// Writes [content] as encodify text. [carrier] is the ordinary text the methods that hide data
   /// inside a text (zwc, stealth) hide it in; empty for the one built in for [lang].
@@ -120,54 +242,157 @@ class HiddifyCoreService with InfraLogger {
     String lang = '',
     String secret = '',
     String carrier = '',
-  }) => core.fgClient.encodifyEncode(
-    EncodifyEncodeRequest(content: utf8.encode(content), method: method, lang: lang, secret: secret, carrier: carrier),
+  }) => _onFront(
+    (c) => c.encodifyEncode(
+      EncodifyEncodeRequest(content: utf8.encode(content), method: method, lang: lang, secret: secret, carrier: carrier),
+    ),
   );
 
   /// Encrypts [content] with the app public key, [mode] fields or full, with an optional
   /// decryption [password].
   Future<ConfigEncryptResponse> configEncrypt(String content, {required String mode, String password = ''}) =>
-      core.fgClient.configEncrypt(ConfigEncryptRequest(content: utf8.encode(content), mode: mode, password: password));
+      _onFront((c) => c.configEncrypt(
+        ConfigEncryptRequest(content: utf8.encode(content), mode: mode, password: password),
+      ));
 
   /// How [content] is protected, without revealing it; empty content gives the app public key.
   Future<ConfigInspectResponse> configInspect(String content) =>
-      core.fgClient.configInspect(ConfigInspectRequest(content: utf8.encode(content)));
+      _onFront((c) => c.configInspect(ConfigInspectRequest(content: utf8.encode(content))));
 
   /// Why the core could not read a profile, in its words.
   static String _parseFailure(ParseResponse response) =>
       response.message.isEmpty ? '${response.responseCode}' : response.message;
 
-  /// Downloads [url] in the core, with the TLS handshake of Chrome; cancel the returned call to
-  /// stop it. A status other than 2xx is a response, not an error.
-  ResponseFuture<FetchUrlResponse> fetchUrl(
+  /// Downloads [url] in the core, with the TLS handshake of Chrome; [cancel] completing stops it.
+  /// A status other than 2xx is a response, not an error. Every download of the app goes through
+  /// here: when the direct download gets no answer, the core tries a file on GitHub on jsDelivr
+  /// and then through the user's GitHub proxy, and any other https URL again with its TLS
+  /// ClientHello fragmented (`FetchUrlResponse.via` tells which way it came).
+  /// A subscription that comes with few proxies or none is asked for as [otherUserAgents] too, and the
+  /// answer with the most is returned.
+  Future<FetchUrlResponse> fetchUrl(
     String url, {
     required String userAgent,
     required Duration timeout,
     Map<String, String> headers = const {},
-  }) => core.fgClient.fetchUrl(
-    FetchUrlRequest(
-      url: url,
-      userAgent: userAgent,
-      timeoutMs: timeout.inMilliseconds,
-      headers: [for (final MapEntry(:key, :value) in headers.entries) HttpHeader(name: key, value: value)],
-    ),
-  );
+    List<String> otherUserAgents = const [],
+    Future<void>? cancel,
+  }) => _whileTransferring(() async {
+    final front = _front();
+    // a cancel that comes while waiting for the core ends the wait: the core is not asked at all
+    final client = cancel == null
+        ? await front
+        : await Future.any<CoreClient?>([front, cancel.then<CoreClient?>((_) => null)]);
+    if (client == null) throw const GrpcError.cancelled('cancelled while waiting for the core');
+    final route = connectionRoute;
+    final call = client.fetchUrl(
+      FetchUrlRequest(
+        url: url,
+        userAgent: userAgent,
+        otherUserAgents: otherUserAgents,
+        timeoutMs: timeout.inMilliseconds,
+        headers: [for (final MapEntry(:key, :value) in headers.entries) HttpHeader(name: key, value: value)],
+        githubProxy: ref.read(ConfigOptions.githubProxy).trim(),
+        proxy: route.proxy,
+        vpn: route.vpn,
+      ),
+    );
+    if (cancel != null) unawaited(cancel.then((_) => call.cancel()));
+    try {
+      return await call;
+    } catch (e) {
+      _frontGone(client, e);
+      rethrow;
+    }
+  });
+
+  /// Downloads [url] to the file at [path] in the core, the ways [fetchUrl] tries, with no size
+  /// limit; [onProgress] is told the bytes received and the size the server announced (-1: none).
+  /// [cancel] completing stops it. Returns the last progress, which tells whether the file came.
+  Future<DownloadFileProgress> downloadFile(
+    String url,
+    String path, {
+    required String userAgent,
+    void Function(int received, int total)? onProgress,
+    Future<void>? cancel,
+  }) => _whileTransferring(() async {
+    final front = _front();
+    final client = cancel == null
+        ? await front
+        : await Future.any<CoreClient?>([front, cancel.then<CoreClient?>((_) => null)]);
+    if (client == null) throw const GrpcError.cancelled('cancelled while waiting for the core');
+    final route = connectionRoute;
+    final call = client.downloadFile(
+      DownloadFileRequest(
+        url: url,
+        path: path,
+        userAgent: userAgent,
+        githubProxy: ref.read(ConfigOptions.githubProxy).trim(),
+        proxy: route.proxy,
+        vpn: route.vpn,
+      ),
+    );
+    if (cancel != null) unawaited(cancel.then((_) => call.cancel()));
+    try {
+      await for (final progress in call) {
+        if (progress.done) return progress;
+        onProgress?.call(progress.received.toInt(), progress.total.toInt());
+      }
+    } catch (e) {
+      _frontGone(client, e);
+      rethrow;
+    }
+    throw const GrpcError.unknown('the download ended without a result');
+  });
 
   TaskEither<String, String> generateFullConfigByPath(String path) {
     return TaskEither(() async {
-      final response = await core.fgClient.parse(ParseRequest(configPath: path, debug: false));
-      if (response.responseCode != ResponseCode.OK) return left("${response.responseCode} ${response.message}");
-      return right(response.content);
+      try {
+        final response = await _onFront((c) => c.parse(ParseRequest(configPath: path, debug: false)));
+        if (response.responseCode != ResponseCode.OK) return left("${response.responseCode} ${response.message}");
+        return right(response.content);
+      } catch (e) {
+        // a core that could not be set up or reached is this task's failure, not a thrown error
+        return left(e.toString());
+      }
+    });
+  }
+
+  /// What the core makes of [content] (proxy links, a subscription body or a config): the sing-box
+  /// config as JSON, saved nowhere. A text the core cannot read is the failure, in its words; a protected
+  /// profile (its proxies are sealed for that profile alone) is null.
+  TaskEither<String, String?> parseContent(String content) {
+    return TaskEither(() async {
+      try {
+        final response = await _onFront((c) => c.parse(ParseRequest(content: content, debug: false)));
+        if (response.responseCode != ResponseCode.OK) return left(_parseFailure(response));
+        if (response.protection != Protection.PROTECTION_NONE) return right(null);
+        return right(response.content);
+      } catch (e) {
+        return left(e.toString());
+      }
     });
   }
 
   TaskEither<String, Unit> setup() {
-    return TaskEither(() => _inFrontOrder(_setup));
+    return TaskEither(
+      () => _inFrontOrder(() async {
+        // back from the background before a running download ended: the core was never closed,
+        // and a new channel would cancel the download on the old one
+        if (_closeDeferred && _frontUp && !core.frontNeedsSetup) {
+          _closeDeferred = false;
+          return right(unit);
+        }
+        _closeDeferred = false;
+        return _setup();
+      }),
+    );
   }
 
   Future<Either<String, Unit>> _setup() async {
     // the status listener in place stops counting before its channel is replaced
     _statusListener++;
+    _frontUp = false;
     try {
       final directories = ref.read(appDirectoriesProvider).requireValue;
       final debug = kDebugMode || ref.read(ConfigOptions.logLevel).isVerbose;
@@ -177,6 +402,7 @@ class HiddifyCoreService with InfraLogger {
       if (setupResponse.isNotEmpty) {
         return left(setupResponse);
       }
+      _frontUp = true;
 
       await startListeningLogs("fg", core.fgClient);
       if (core.clientChanges != null && !subscriptions.containsKey('managedClients')) {
@@ -203,19 +429,34 @@ class HiddifyCoreService with InfraLogger {
     }
   }
 
-  TaskEither<String, Unit> changeOptions(SingboxConfigOption options) {
+  /// Sends [options] to the core. [forConnection] is false for the options a profile is only checked
+  /// with (ProfileRepository.validateConfig): the connection keeps the route of its own options.
+  TaskEither<String, Unit> changeOptions(SingboxConfigOption options, {bool forConnection = true}) {
     return TaskEither(() async {
       loggy.debug("changing options");
-      // latestOptions = options;
-      try {
-        if (core.managesLifecycle) {
+      if (core.managesLifecycle) {
+        try {
           await core.setOptions(options);
-          return right(unit);
+        } on GrpcError catch (e) {
+          if (e.code != StatusCode.unavailable) rethrow;
+          loggy.debug("background core is not started yet! $e");
         }
-        final res = await core.fgClient.changeHiddifySettings(
-          ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
+        if (forConnection) _sentOptions = options;
+        return right(unit);
+      }
+      // the app's own core checks every profile with these settings: not reaching it is a failure,
+      // not a background core that has not started
+      try {
+        final res = await _onFront(
+          (c) => c.changeHiddifySettings(
+            ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
+          ),
         );
         if (res.messageType != MessageType.EMPTY) return left("${res.messageType} ${res.message}");
+      } catch (e) {
+        return left(e.toString());
+      }
+      try {
         await core.bgClient.changeHiddifySettings(
           ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
         );
@@ -226,7 +467,7 @@ class HiddifyCoreService with InfraLogger {
           rethrow;
         }
       }
-
+      if (forConnection) _sentOptions = options;
       return right(unit);
     });
   }
@@ -274,9 +515,7 @@ class HiddifyCoreService with InfraLogger {
       try {
         final outcome = await _startAndWait(
           stops,
-          () => core.bgClient.start(
-            StartRequest(configPath: path, configName: name, disableMemoryLimit: disableMemoryLimit),
-          ),
+          () => core.bgClient.start(coreStartRequest(path, name, disableMemoryLimit)),
         );
         ref.read(coreRestartSignalProvider.notifier).restart();
         if (outcome case CoreStopped(alert: _?)) return left(_startFailure(outcome));
@@ -440,16 +679,8 @@ class HiddifyCoreService with InfraLogger {
         ref.read(coreRestartSignalProvider.notifier).restart();
         return right(unit);
       }
-      if (managed == null) {
-        try {
-          final res = await core.bgClient.hotReload(
-            StartRequest(configPath: path, configName: name, disableMemoryLimit: disableMemoryLimit),
-          );
-          if (res.messageType == MessageType.EMPTY) return right(unit);
-          loggy.info("hot reload not applied, restarting: ${res.messageType} ${res.message}");
-        } on GrpcError catch (e) {
-          loggy.warning("hot reload failed, restarting: $e");
-        }
+      if (managed == null && await hotReloadCore(core.bgClient, coreStartRequest(path, name, disableMemoryLimit))) {
+        return right(unit);
       }
       return restart(path, name, disableMemoryLimit).run();
     });
@@ -477,9 +708,7 @@ class HiddifyCoreService with InfraLogger {
       try {
         final outcome = await _startAndWait(
           _stopRequests.value,
-          () => core.bgClient.restart(
-            StartRequest(configPath: path, configName: name, disableMemoryLimit: disableMemoryLimit, delayStart: true),
-          ),
+          () => core.bgClient.restart(coreStartRequest(path, name, disableMemoryLimit, delayStart: true)),
         );
         if (outcome case CoreStopped(alert: _?, :final message)) return left(message ?? "failed to restart core");
       } on GrpcError catch (e) {
@@ -501,6 +730,9 @@ class HiddifyCoreService with InfraLogger {
     });
   }
 
+  /// The error of [resetTunnel] when the user did not let the app add its VPN profile.
+  static const vpnPermissionRefused = 'VPN_PERMISSION';
+
   TaskEither<String, Unit> resetTunnel() {
     return TaskEither(() async {
       if (!PlatformUtils.isIOS && !PlatformUtils.isMacOS) {
@@ -508,9 +740,13 @@ class HiddifyCoreService with InfraLogger {
       }
 
       // loggy.debug("resetting tunnel");
-      final res = await core.resetTunnel();
-      if (res) {
-        return right(unit);
+      try {
+        if (await core.resetTunnel()) return right(unit);
+      } on PlatformException catch (e) {
+        return left(e.code == vpnPermissionRefused ? e.code : e.message ?? e.code);
+      } catch (e) {
+        // a core that does not stop: the user asked for this and has to hear that it failed
+        return left('$e');
       }
       return left("failed to reset tunnel");
     });
@@ -522,7 +758,8 @@ class HiddifyCoreService with InfraLogger {
   //   // res?.cancel();
   // }
 
-  Stream<OutboundGroup?> watchGroup() async* {
+  /// Every group the core lists, the main one ("select") first.
+  Stream<OutboundGroupList> watchGroups() async* {
     loggy.debug("watching group");
     // interrupt managed by core
 
@@ -531,10 +768,7 @@ class HiddifyCoreService with InfraLogger {
       return;
     }
     try {
-      yield* core.bgClient
-          .outboundsInfo(Empty())
-          .cancelOnUnsubscribe
-          .map((event) => event.items.isEmpty ? null : event.items.first);
+      yield* core.bgClient.outboundsInfo(Empty()).cancelOnUnsubscribe;
     } catch (e) {
       loggy.error("error watching group: $e");
       rethrow;
@@ -631,6 +865,23 @@ class HiddifyCoreService with InfraLogger {
     });
   }
 
+  /// Turns IPv4 forwarding off on the adapter that keeps the VPN from working
+  /// (CoreStatus.noAvailableProxies), until the core stops. The core then tests the proxies again.
+  TaskEither<String, Unit> disableEgressForwarding() {
+    return TaskEither(() async {
+      try {
+        final res = await core.bgClient.disableEgressForwarding(
+          Empty(),
+          options: CallOptions(timeout: const Duration(seconds: 5)),
+        );
+        if (res.code != ResponseCode.OK) return left("${res.code} ${res.message}");
+        return right(unit);
+      } on GrpcError catch (e) {
+        return left(e.message ?? e.codeName);
+      }
+    });
+  }
+
   /// Checks, through [tag] (a proxy, or a group: the proxy it uses now), whether services such as
   /// ChatGPT, Netflix or Google Search work and where they place it. The whole report comes again
   /// as each service answers, the last one done; cancelling the subscription stops the checks.
@@ -639,9 +890,23 @@ class HiddifyCoreService with InfraLogger {
     return core.bgClient.checkServices(ServiceCheckRequest(tag: tag)).cancelOnUnsubscribe;
   }
 
-  /// Measures the upload ([download] false) or download speed of [tag], a proxy or each proxy of a
-  /// group, moving [bytes] through each; the speeds come with the proxies (upload_speed,
-  /// download_speed). No tag: the proxy the selection uses.
+  /// Checks, on the front core and without any proxy, what the network lets through (HTTP, DNS,
+  /// TLS, QUIC, IPv6) and which kind of protocol can get out. The whole report comes again as each
+  /// check answers, the last one done; cancelling the subscription stops the checks.
+  Stream<NetworkCheckReport> networkCheck() async* {
+    loggy.debug("checking the network");
+    final client = await _front();
+    yield* client.networkCheck(Empty()).cancelOnUnsubscribe;
+  }
+
+  /// Runs FilterNet on the front core, without any proxy: its progress, then the last event with
+  /// `done` and the HTML report. Cancelling the subscription stops the run.
+  Stream<FilternetReportEvent> filternetReport(FilternetReportRequest request) async* {
+    loggy.debug("running the filternet report, region ${request.region}");
+    final client = await _front();
+    yield* client.filternetReport(request).cancelOnUnsubscribe;
+  }
+
   /// Forgets every speed test result, of this run and the earlier ones the core kept.
   TaskEither<String, Unit> clearSpeedTests() {
     return TaskEither(() async {
@@ -651,10 +916,68 @@ class HiddifyCoreService with InfraLogger {
     });
   }
 
-  TaskEither<String, Unit> speedTest(String tag, int bytes, {required bool download}) {
+  /// Forgets which proxies the user picked before (last_use), of this run and the earlier ones
+  /// the core kept.
+  TaskEither<String, Unit> clearUsedMarks() {
+    return TaskEither(() async {
+      final res = await core.bgClient.clearUsedMarks(Empty());
+      if (res.code != ResponseCode.OK) return left("${res.code} ${res.message}");
+      return right(unit);
+    });
+  }
+
+  /// The connections the running core carries, sent again every [interval]: the rule and the
+  /// outbounds each took, its traffic and, with find-process on, its program. The stream ends when
+  /// the core stops or its channel is replaced; the subscriber opens it again.
+  Stream<ConnectionList> watchConnections({Duration interval = const Duration(seconds: 1)}) {
+    loggy.debug("watching connections");
+    return core.bgClient
+        .connectionsListener(ConnectionsRequest(intervalMs: interval.inMilliseconds))
+        .cancelOnUnsubscribe;
+  }
+
+  /// Closes the connection [id], or every connection when [id] is null.
+  TaskEither<String, Unit> closeConnection(String? id) {
     return TaskEither(() async {
       try {
-        final request = SpeedTestRequest(tag: tag, size: Int64(bytes));
+        final res = await core.bgClient.closeConnection(
+          id == null ? CloseConnectionRequest(all: true) : CloseConnectionRequest(id: id),
+          options: CallOptions(timeout: const Duration(seconds: 3)),
+        );
+        if (res.code != ResponseCode.OK) return left("${res.code} ${res.message}");
+        return right(unit);
+      } on GrpcError catch (e) {
+        loggy.warning("closing a connection failed: $e");
+        return left(e.message ?? e.codeName);
+      }
+    });
+  }
+
+  /// Where a connection to [target] (a domain, an address, host:port or a URL) would go, without
+  /// opening it, from the program [process] (a process name or path, or an Android package; none when
+  /// empty) for the rules by app. A test that could not run has its error set in the response.
+  TaskEither<String, RouteTestResponse> testRoute(String target, {String network = "tcp", String process = ""}) {
+    return TaskEither(() async {
+      try {
+        final res = await core.bgClient.testRoute(
+          RouteTestRequest(target: target, network: network, process: process),
+          options: CallOptions(timeout: const Duration(seconds: 20)),
+        );
+        return right(res);
+      } on GrpcError catch (e) {
+        loggy.warning("route test failed: $e");
+        return left(e.message ?? e.codeName);
+      }
+    });
+  }
+
+  /// Measures the upload ([download] false) or download speed of [tag], a proxy or each proxy of a
+  /// group, moving [bytes] through each; the speeds come with the proxies (upload_speed,
+  /// download_speed). No tag: the proxy the selection uses.
+  TaskEither<String, Unit> speedTest(String tag, int bytes, {required bool download, int parallel = 1}) {
+    return TaskEither(() async {
+      try {
+        final request = SpeedTestRequest(tag: tag, size: Int64(bytes), parallel: parallel);
         final res = await (download ? core.bgClient.downloadTest(request) : core.bgClient.uploadTest(request));
         if (res.code != ResponseCode.OK) return left("${res.code} ${res.message}");
         return right(unit);
@@ -736,9 +1059,7 @@ class HiddifyCoreService with InfraLogger {
     final listener = ++_statusListener;
     await listenSingle<CoreStatus>(
       "${key}StatusListener",
-      () => cc
-          .coreInfoListener(Empty(), options: grpcOptions)
-          .cancelOnUnsubscribe
+      () => (kIsWeb ? _followWebCore(cc) : cc.coreInfoListener(Empty(), options: grpcOptions).cancelOnUnsubscribe)
           .doOnCancel(() => loggy.debug("status listener cancelled"))
           .doOnData((event) => loggy.debug("status", event))
           .doOnDone(() => loggy.debug("status stream ended"))
@@ -765,6 +1086,26 @@ class HiddifyCoreService with InfraLogger {
     );
   }
 
+  /// The browser's status stream, never ending while it is listened to. The page reaches its core
+  /// over a held request that a restart of the core, or a proxy on the way (a CDN ends a response
+  /// that is quiet for 100 s), cuts at any time; that says nothing about the core, which stays
+  /// shared with every other page and may be started or stopped from any of them. Each new stream
+  /// is answered with the core's state at once, so listening again keeps the status true.
+  Stream<CoreInfoResponse> _followWebCore(CoreClient cc) async* {
+    while (true) {
+      // await for, not yield*: an error of the stream is thrown here, where it is caught, rather
+      // than passed on to the listener, which would end with it
+      try {
+        await for (final info in cc.coreInfoListener(Empty(), options: grpcOptions).cancelOnUnsubscribe) {
+          yield info;
+        }
+      } catch (error) {
+        loggy.debug("core status stream cut, listening again: $error");
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
+
   /// What the platform says about the VPN it manages.
   CoreStatus _platformStatus = const CoreStatus.stopped();
 
@@ -780,13 +1121,13 @@ class HiddifyCoreService with InfraLogger {
   /// stream. It is opened again while the tunnel stays up, since the core may not listen yet, or
   /// the client may be replaced.
   void _followCoreWhilePlatformStarted() {
-    if (_coreInfoSubscription != null) return;
+    if (_platformStatus is! CoreStarted || _coreInfoSubscription != null) return;
     late final StreamSubscription<CoreInfoResponse> subscription;
     void retry() {
       // a stream that was replaced or stopped on purpose must not clear the one that replaced it
       if (!identical(_coreInfoSubscription, subscription)) return;
       _coreInfoSubscription = null;
-      if (_platformStatus is CoreStarted) Future.delayed(const Duration(seconds: 1), _followCoreWhilePlatformStarted);
+      Future.delayed(const Duration(seconds: 1), _followCoreWhilePlatformStarted);
     }
 
     _coreInfoSubscription = subscription = core.bgClient
@@ -943,13 +1284,34 @@ class HiddifyCoreService with InfraLogger {
     };
   }
 
+  /// Ends what listens to the core. The widget's engine outlives the service it used for a tap
+  /// (home_widget_background): each one left a status stream open to the running connection.
+  Future<void> dispose() async {
+    _platformStatus = const CoreStatus.stopped();
+    _stopFollowingCore();
+    await stopListenSingle('');
+    await core.dispose();
+  }
+
   Future<void> closeFront() => _inFrontOrder(_closeFront);
+
+  /// The close that going to the background left for the last download, unless the app came back
+  /// (the setup on resume cleared it) or another download began since.
+  Future<void> _closeIfDeferred() async {
+    if (_closeDeferred && _transfers == 0) await _closeFront();
+  }
 
   Future<void> _closeFront() async {
     if (!core.isInitialized()) {
       return;
     }
+    if (_transfers > 0) {
+      _closeDeferred = true;
+      return;
+    }
+    _closeDeferred = false;
     if (!core.isSingleChannel()) {
+      _frontUp = false;
       await stopListenSingle("fg");
       await stopListenSingle("bg");
       // Only one of the two modes matches how the channel was opened, so the
@@ -970,7 +1332,7 @@ class HiddifyCoreService with InfraLogger {
   TaskEither<String, LANIPResponse> getLANIP() {
     return TaskEither(() async {
       try {
-        final response = await core.fgClient.getLANIP(Empty());
+        final response = await _onFront((c) => c.getLANIP(Empty()));
         return right(response);
       } catch (e) {
         loggy.error("failed to get LAN IP: $e");
@@ -978,4 +1340,26 @@ class HiddifyCoreService with InfraLogger {
       }
     });
   }
+
+  /// The version and the commit of the app's own core (the same build runs the connection).
+  TaskEither<String, CoreVersionResponse> getCoreVersion() {
+    return TaskEither(() async {
+      try {
+        return right(await _onFront((c) => c.getCoreVersion(Empty())));
+      } catch (e) {
+        loggy.warning("failed to get the core version: $e");
+        return left(e.toString());
+      }
+    });
+  }
+}
+
+/// The app's own core could not be set up; [message] is the setup's reason.
+class CoreSetupFailure implements Exception {
+  const CoreSetupFailure(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

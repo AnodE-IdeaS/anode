@@ -7,6 +7,7 @@ class AppDelegate: FlutterAppDelegate {
   // Launchd and the install script must never open the Flutter UI. Intercept every CLI form the
   // root service uses and run parseCli from the bundled hiddify-core instead:
   //   Hiddify --tunnel … | Hiddify tunnel … | Hiddify admin_bgservice …
+  // and the command line control of the running app: Hiddify app …
   static func main() {
     #if !HIDDIFY_APP_STORE
     // the App Store build has no root service to run for
@@ -17,6 +18,9 @@ class AppDelegate: FlutterAppDelegate {
         exit(runCoreCommand(["tunnel"] + Array(arguments.dropFirst(2))))
       case "admin_bgservice":
         exit(runCoreCommand(["admin_bgservice"] + Array(arguments.dropFirst(2))))
+      case "app":
+        // control of the running app from a terminal: Hiddify.app/Contents/MacOS/Hiddify app status
+        exit(runCoreCommand(["app"] + Array(arguments.dropFirst(2))))
       default:
         break
       }
@@ -64,17 +68,13 @@ class AppDelegate: FlutterAppDelegate {
       }
     }
   }
-  // // window manager restore from dock: https://leanflutter.dev/blog/click-dock-icon-to-restore-after-closing-the-window
-  // override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-  //     if !flag {
-  //         for window in NSApp.windows {
-  //             if !window.isVisible {
-  //                 window.setIsVisible(true)
-  //             }
-  //             window.makeKeyAndOrderFront(self)
-  //             NSApp.activate(ignoringOtherApps: true)
-  //         }
-  //     }
-  //     return true
-  // }
+  // A click on the Dock icon brings a hidden window back: the icon stays while the window is
+  // hidden with "Keep in the Dock", or after a silent start.
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    if !flag, let window = mainFlutterWindow {
+      window.makeKeyAndOrderFront(self)
+      NSApp.activate(ignoringOtherApps: true)
+    }
+    return true
+  }
 }

@@ -18,20 +18,34 @@ import 'package:hiddify/features/profile/model/profile_protection.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/protection/unlock_profile.dart';
+import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/widget/server_upgrade.dart';
-import 'package:hiddify/gen/fonts.gen.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfileTile extends HookConsumerWidget {
-  const ProfileTile({super.key, required this.profile, this.isMain = false, this.margin = EdgeInsets.zero});
+  const ProfileTile({
+    super.key,
+    required this.profile,
+    this.isMain = false,
+    this.margin = EdgeInsets.zero,
+    this.dragIndex,
+  });
 
   final ProfileEntity profile;
 
   /// home screen active profile card
   final bool isMain;
   final EdgeInsets margin;
+
+  /// Where this profile stands in the list, when the list can be reordered. The handle at the
+  /// end of the tile then moves it; without this the tile has no handle.
+  final int? dragIndex;
+
+  /// Whether this profile can be moved: not the active one, and not a pinned one, which both
+  /// always stand first.
+  bool get _canDrag => dragIndex != null && !profile.active && !profile.pinned;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -105,6 +119,21 @@ class ProfileTile extends HookConsumerWidget {
                 if (profile.active) VerticalDivider(width: 1, color: theme.colorScheme.outline) else const Gap(1),
               ],
               Expanded(child: _body(context, t, theme, subInfo, showActionButton, handleTap, showLinks)),
+              if (_canDrag)
+                SizedBox(
+                  width: 48,
+                  child: Tooltip(
+                    message: t.pages.profiles.reorder,
+                    child: ReorderableDragStartListener(
+                      index: dragIndex!,
+                      // the whole strip takes the drag, not only the icon
+                      child: const ColoredBox(
+                        color: Colors.transparent,
+                        child: Center(child: Icon(Icons.drag_handle_rounded)),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -144,7 +173,10 @@ class ProfileTile extends HookConsumerWidget {
       namesRoute: isMain,
       label: isMain ? t.pages.profiles.viewAllProfiles : null,
       child: InkWell(
-        borderRadius: showActionButton
+        // with the drag handle after it, the body touches no corner of the card
+        borderRadius: _canDrag
+            ? BorderRadius.zero
+            : showActionButton
             ? ProfileTileConst.endBorderRadius(Directionality.of(context), squareBottom: squareBottom)
             : (squareBottom ? ProfileTileConst.topOnlyBorderRadius : ProfileTileConst.cardBorderRadius),
         onTap: onTap,
@@ -176,7 +208,7 @@ class ProfileTile extends HookConsumerWidget {
       profile.name,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleMedium?.copyWith(fontFamily: PlatformUtils.isWindows ? FontFamily.emoji : null),
+      style: theme.textTheme.titleMedium,
       semanticsLabel: isMain || profile.active
           ? t.pages.profiles.activeProfileName(name: profile.name)
           : t.pages.profiles.nonActiveProfileName(name: profile.name),
@@ -191,11 +223,21 @@ class ProfileTile extends HookConsumerWidget {
     // a server the active profile uses needs an upgrade before a compatibility path it takes is
     // removed; nothing shows otherwise
     final Widget? upgrade = profile.active ? const ProfileServerUpgradeIcon() : null;
-    if (trailing == null && upgrade == null) return nameText;
+    // a small mark when every proxy of the profile is serverless
+    final Widget? serverless = profile.isServerless ? ServerlessMark(t: t) : null;
+    // when a subscription last updated, short, so one that keeps failing stands out in the list;
+    // not on the home card
+    final Widget? updated = switch (profile) {
+      RemoteProfileEntity(:final lastUpdate) when !isMain => ProfileUpdatedAgo(lastUpdate, t: t),
+      _ => null,
+    };
+    if (trailing == null && upgrade == null && serverless == null && updated == null) return nameText;
 
     final row = Row(
       children: [
         Expanded(child: nameText),
+        if (updated != null) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: updated),
+        if (serverless != null) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: serverless),
         ?upgrade,
         if (trailing != null) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: trailing),
       ],
@@ -354,7 +396,9 @@ class ProfileActionsMenu extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    final lock = ref.watch(profileLockProvider(profile)).value ?? ProfileLock.open;
+    // null while it loads, which it does again after every change of the profile (an update): what
+    // a protected profile must not offer is left out until then, and Share asks for it when tapped
+    final lock = ref.watch(profileLockProvider(profile)).value;
 
     final menuItems = [
       AdaptiveMenuItem(
@@ -378,7 +422,8 @@ class ProfileActionsMenu extends HookConsumerWidget {
         leadingIcon: Icon(AdaptiveIcon(context).share),
         onTap: () async {
           final dialogs = ref.read(dialogNotifierProvider.notifier);
-          if (lock.isProtected) {
+          final ProfileLock current = lock ?? await ref.read(profileLockProvider(profile).future);
+          if (current.isProtected) {
             // an encrypted profile is shared only as the encrypted text it came as
             final encrypted = switch (profile) {
               RemoteProfileEntity(:final url) => url,
@@ -398,7 +443,7 @@ class ProfileActionsMenu extends HookConsumerWidget {
           );
         },
       ),
-      if (lock.canEdit)
+      if (lock?.canEdit ?? false)
         AdaptiveMenuItem(
           leadingIcon: const Icon(Icons.edit_rounded),
           title: t.common.edit,
@@ -407,7 +452,17 @@ class ProfileActionsMenu extends HookConsumerWidget {
             context.goNamed('profileDetails', pathParameters: {'id': profile.id});
           },
         ),
-      if (lock.content != ProfileProtection.none)
+      // which of its proxies run, without opening or choosing the profile
+      AdaptiveMenuItem(
+        leadingIcon: const Icon(Icons.filter_alt_outlined),
+        title: t.pages.proxies.filter.title,
+        onTap: () {
+          final keepTop = ref.read(keepTopNotifierProvider.notifier);
+          if (Breakpoint(context).isMobile()) context.pop();
+          keepTop.choose(profile);
+        },
+      ),
+      if (lock != null && lock.content != ProfileProtection.none)
         AdaptiveMenuItem(
           leadingIcon: const Icon(Icons.lock_open_rounded),
           title: t.pages.profiles.protection.unlock,
@@ -705,5 +760,94 @@ class RemainingTrafficIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LinearProgressIndicator(value: ratio, borderRadius: BorderRadius.circular(16), minHeight: 6);
+  }
+}
+
+/// How long ago a profile last updated at [now], in the largest whole unit: "just now" under a
+/// minute (and for a time ahead of [now], from a clock that moved back), then minutes, hours, days.
+String profileUpdatedAgo(TranslationsEn t, DateTime lastUpdate, DateTime now) {
+  final ago = now.difference(lastUpdate);
+  final info = t.components.subscriptionInfo;
+  if (ago.inMinutes < 1) return info.updatedJustNow;
+  if (ago.inHours < 1) return info.updatedMinutesAgo(n: ago.inMinutes);
+  if (ago.inDays < 1) return info.updatedHoursAgo(n: ago.inHours);
+  return info.updatedDaysAgo(n: ago.inDays);
+}
+
+/// [profileUpdatedAgo] in a few letters, for beside the profile's name: "now", then "2m", "3h", "5d".
+String profileUpdatedAgoShort(TranslationsEn t, DateTime lastUpdate, DateTime now) {
+  final ago = now.difference(lastUpdate);
+  final short = t.components.subscriptionInfo.updatedShort;
+  if (ago.inMinutes < 1) return short.now;
+  if (ago.inHours < 1) return short.minutes(n: ago.inMinutes);
+  if (ago.inDays < 1) return short.hours(n: ago.inHours);
+  return short.days(n: ago.inDays);
+}
+
+/// When a subscription last updated, as a small icon and [profileUpdatedAgoShort]; a long press or
+/// hover, and a screen reader, give the whole sentence.
+class ProfileUpdatedAgo extends StatelessWidget {
+  const ProfileUpdatedAgo(this.lastUpdate, {super.key, required this.t});
+
+  final DateTime lastUpdate;
+  final TranslationsEn t;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    final now = DateTime.now();
+    final long = profileUpdatedAgo(t, lastUpdate, now);
+    return Tooltip(
+      message: long,
+      child: Semantics(
+        label: long,
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.update_rounded, size: 14, color: color),
+            const Gap(2),
+            Text(profileUpdatedAgoShort(t, lastUpdate, now), style: theme.textTheme.labelSmall?.copyWith(color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The small mark of a profile whose proxies are all serverless: they connect straight to the sites, with no
+/// server between. A long press or hover says what it means.
+class ServerlessMark extends StatelessWidget {
+  const ServerlessMark({super.key, required this.t});
+
+  final TranslationsEn t;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.tertiary;
+    return Tooltip(
+      message: t.pages.profiles.serverlessHint,
+      child: Semantics(
+        label: t.pages.profiles.serverlessHint,
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            border: Border.all(color: color.withValues(alpha: 0.6)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bolt_rounded, size: 12, color: color),
+              const Gap(2),
+              Text(t.pages.profiles.serverless, style: theme.textTheme.labelSmall?.copyWith(color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

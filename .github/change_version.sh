@@ -15,7 +15,7 @@ cbuild_number=`echo "${cversion_string}" | sed -E -n 's/.*\+([0-9]+)$/\1/p'`
 echo "Current Version Name:${cstr_version}   Build Number:${cbuild_number}"
 read -p "new Version? (provide the next x.y.z semver) : " TAG 
 echo $TAG 
-[[ "$TAG" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(\.dev)?$ ]] || { echo "Incorrect tag. e.g., 1.2.3 or 1.2.3.dev"; exit 1; } 
+[[ "$TAG" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(\.dev|\.b[0-9]+)?$ ]] || { echo "Incorrect tag. e.g., 1.2.3, 1.2.3.b1 (its first beta) or 1.2.3.dev"; exit 1; } 
 IFS="." read -r -a VERSION_ARRAY <<< "$TAG" 
 VERSION_STR="${VERSION_ARRAY[0]}.${VERSION_ARRAY[1]}.${VERSION_ARRAY[2]}" 
 BUILD_NUMBER=$(( ${VERSION_ARRAY[0]} * 10000 + ${VERSION_ARRAY[1]} * 100 + ${VERSION_ARRAY[2]} )) 
@@ -33,7 +33,8 @@ git tag -d ${TAG} > /dev/null
 git add hiddify-core dependencies.properties ios/Runner.xcodeproj/project.pbxproj pubspec.yaml windows/packaging/msix/make_config.yaml HISTORY.md 
 git commit -m "release: version ${TAG}" 
 echo "creating git tag : v${TAG}" 
-git push 
 git tag v${TAG} 
+git push 
+sleep 1
 git push --tags 
 echo "Github Actions will detect the new tag and release the new version."

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:accessibility_tools/accessibility_tools.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -17,6 +16,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
+import 'package:hiddify/core/theme/system_color_schemes.dart';
 import 'package:hiddify/core/theme/theme_preferences.dart';
 import 'package:hiddify/core/utils/low_battery.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
@@ -28,6 +28,7 @@ import 'package:hiddify/features/crash_report/notifier/crash_report_notifier.dar
 import 'package:hiddify/features/crash_report/notifier/trace_session_notifier.dart';
 import 'package:hiddify/features/home_widget/home_widget_sync.dart';
 import 'package:hiddify/features/kill_switch/data/kill_switch_firewall.dart';
+import 'package:hiddify/features/profile/add/opened_files.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/shortcut/shortcut_wrapper.dart';
@@ -72,10 +73,24 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
     final locale = ref.watch(localePreferencesProvider);
     final themeMode = ref.watch(themePreferencesProvider);
     final theme = AppTheme(themeMode, locale.preferredFontFamily);
+    // read by bootstrap before the first frame, so the app does not start in the default blue (#2862)
+    final systemColors = ref.watch(systemColorSchemesProvider).value;
     final upgrader = ref.watch(upgraderProvider);
+    // A window moved to a display of its own (DeX, an external monitor) or back changes what
+    // the device is without a restart, so the form factor read at startup goes stale: ask again
+    // whenever the window changes. A changed answer rebuilds this widget and, through
+    // [FormFactorScope], every page that lays out by [Breakpoint].
+    final windowSize = MediaQuery.sizeOf(context);
+    useValueListenable(PlatformUtils.foldable);
+    useEffect(() {
+      PlatformUtils.readFormFactor();
+      return null;
+    }, [windowSize]);
     final activeBreakpoint = Breakpoint(context).activeBreakpoint;
 
     ref.listen(foregroundProfilesUpdateNotifierProvider, (_, _) {});
+    // a .ovpn or .conf file opened with the app from a file manager, a chat or Explorer
+    if (PlatformUtils.isAndroid || PlatformUtils.isWindows) ref.listen(openedProfileFilesProvider, (_, _) {});
     // detailed logging from Report a problem ends on time, also when the app was closed meanwhile
     ref.listen(traceSessionProvider, (_, _) {});
     if (PlatformUtils.isAndroid) ref.listen(appBasedRoutingProvider, (_, _) {});
@@ -89,10 +104,13 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref.read(crashReportNotifierProvider.notifier).checkOnStart();
       });
-      // outside a store, a new release is offered once a day, a while after the start
-      final updateCheck = Timer(const Duration(seconds: 20), () async {
-        final release = await ref.read(appUpdateNotifierProvider.notifier).checkOnStart();
-        if (release == null) return;
+      // outside a store, a new release is looked for a while after the start and then while the app
+      // runs (a desktop app can stay in the tray for weeks); each is offered once per run
+      String? offeredRelease;
+      Future<void> offerUpdate() async {
+        final release = await ref.read(appUpdateNotifierProvider.notifier).autoCheck();
+        if (release == null || release.fullVersion == offeredRelease) return;
+        offeredRelease = release.fullVersion;
         await ref
             .read(dialogNotifierProvider.notifier)
             .showNewVersion(
@@ -100,7 +118,10 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
               newVersion: release,
               canIgnore: true,
             );
-      });
+      }
+
+      final updateCheck = Timer(const Duration(seconds: 20), offerUpdate);
+      final updateChecks = Timer.periodic(const Duration(hours: 1), (_) => offerUpdate());
       // the Telegram channel is offered a few days after the first use, then once a month,
       // some minutes into a run so it does not meet the update or crash report dialogs
       final telegramOffer = Timer(_telegramOfferDelay, () async {
@@ -118,6 +139,7 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
         await ref.read(dialogNotifierProvider.notifier).showTelegramChannel();
       });
       return () {
+        updateChecks.cancel();
         updateCheck.cancel();
         telegramOffer.cancel();
       };
@@ -163,72 +185,72 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
     ref.listen(connectionNotifierProvider, (previous, next) {
       if (previous?.value != next.value) wakeAmbientMotion();
     });
-    return TickerMode(
-      enabled: animate,
-      child: WindowWrapper(
-        ShortcutWrapper(
-          ConnectionWrapper(
-            DynamicColorBuilder(
-              builder: (ColorScheme? lightColorScheme, ColorScheme? darkColorScheme) {
-                return MaterialApp.router(
-                  routerConfig: router,
-                  scaffoldMessengerKey: appScaffoldMessengerKey,
-                  locale: locale.flutterLocale,
-                  supportedLocales: AppLocaleUtils.supportedLocales,
-                  localizationsDelegates: appLocalizationsDelegates,
-                  debugShowCheckedModeBanner: false,
-                  themeMode: themeMode.flutterThemeMode,
-                  theme: theme.lightTheme(lightColorScheme),
-                  darkTheme: theme.darkTheme(darkColorScheme),
-                  title: Constants.appName,
-                  builder: (context, child) {
-                    final theme = Theme.of(context);
-                    // flutter_markdown_plus and window_manager still read the theme of
-                    // package:flutter/material.dart, which this app no longer provides: without the
-                    // bridge, markdown in the dark theme is drawn with the light theme's colors. No
-                    // legacy widget left reads MaterialLocalizations, so no delegates: the legacy ones
-                    // would warn for the languages Flutter lacks, such as Turkmen. Remove the bridge
-                    // once those packages move to material_ui.
-                    // ignore: deprecated_member_use
-                    final page = MaterialUiCompatibilityBridge(delegates: const [], child: child ?? const SizedBox());
-                    final content = Stack(
+    return FormFactorScope(
+      child: TickerMode(
+        enabled: animate,
+        child: WindowWrapper(
+          ShortcutWrapper(
+            ConnectionWrapper(
+              MaterialApp.router(
+                routerConfig: router,
+                scaffoldMessengerKey: appScaffoldMessengerKey,
+                locale: locale.flutterLocale,
+                supportedLocales: AppLocaleUtils.supportedLocales,
+                localizationsDelegates: appLocalizationsDelegates,
+                debugShowCheckedModeBanner: false,
+                themeMode: themeMode.flutterThemeMode,
+                theme: theme.lightTheme(systemColors?.light),
+                darkTheme: theme.darkTheme(systemColors?.dark),
+                title: Constants.appName,
+                builder: (context, child) {
+                  final theme = Theme.of(context);
+                  // flutter_markdown_plus and window_manager still read the theme of
+                  // package:flutter/material.dart, which this app no longer provides: without the
+                  // bridge, markdown in the dark theme is drawn with the light theme's colors. No
+                  // legacy widget left reads MaterialLocalizations, so no delegates: the legacy ones
+                  // would warn for the languages Flutter lacks, such as Turkmen. Remove the bridge
+                  // once those packages move to material_ui.
+                  // ignore: deprecated_member_use
+                  final page = MaterialUiCompatibilityBridge(delegates: const [], child: child ?? const SizedBox());
+                  final content = SnackBarHost(
+                    child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        SnackBarHost(
-                          child: upgrader == null
-                              ? page
-                              : UpgradeAlert(
-                                  upgrader: upgrader,
-                                  navigatorKey: router.routerDelegate.navigatorKey,
-                                  child: page,
-                                ),
-                        ),
-                        // a manual "update all" sent to the background, above every page
+                        if (upgrader == null)
+                          page
+                        else
+                          UpgradeAlert(
+                            upgrader: upgrader,
+                            navigatorKey: router.routerDelegate.navigatorKey,
+                            child: page,
+                          ),
+                        // a manual "update all" sent to the background, above every page and
+                        // under the SnackBars, which show where it sits
                         const ProfilesUpdatePill(),
                       ],
-                    );
-                    if (kDebugMode && _debugAccessibility) {
-                      return AccessibilityTools(checkFontOverflows: true, child: content);
-                    }
-                    return AnnotatedRegion<SystemUiOverlayStyle>(
-                      // The page draws behind the bars, but with 3-button navigation, and with
-                      // gestures on One UI, Android paints a navigation bar background over the
-                      // page's bottom in this color. Without it that strip is dark or black
-                      // (#2532).
-                      value: SystemUiOverlayStyle(
-                        systemNavigationBarColor: theme.scaffoldBackgroundColor,
-                        statusBarIconBrightness: theme.brightness == Brightness.dark
-                            ? Brightness.light
-                            : Brightness.dark,
-                        systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
-                            ? Brightness.light
-                            : Brightness.dark,
-                      ),
-                      child: content,
-                    );
-                  },
-                );
-              },
+                    ),
+                  );
+                  if (kDebugMode && _debugAccessibility) {
+                    return AccessibilityTools(checkFontOverflows: true, child: content);
+                  }
+                  return AnnotatedRegion<SystemUiOverlayStyle>(
+                    // The page draws behind the bars, but with 3-button navigation, and with
+                    // gestures on One UI, Android paints a navigation bar background over the
+                    // page's bottom in this color. Without it that strip is dark or black
+                    // (#2532).
+                    value: SystemUiOverlayStyle(
+                      systemNavigationBarColor: theme.scaffoldBackgroundColor,
+                      statusBarIconBrightness: theme.brightness == Brightness.dark
+                          ? Brightness.light
+                          : Brightness.dark,
+                      systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
+                          ? Brightness.light
+                          : Brightness.dark,
+                    ),
+                    child: content,
+                  );
+                },
+              ),
             ),
           ),
         ),

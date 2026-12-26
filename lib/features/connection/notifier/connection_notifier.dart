@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:advanced_in_app_review/advanced_in_app_review.dart';
 import 'package:fpdart/fpdart.dart';
@@ -17,7 +16,6 @@ import 'package:hiddify/features/profile/data/profile_path_resolver.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
-import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/features/window/notifier/window_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -51,7 +49,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
   /// [_reviewAfter] and downloaded [_reviewMinDownload]. Android only, and only until it was asked.
   void _watchForStoreReview() {
     _stopStoreReviewWatch();
-    if (!Platform.isAndroid || ref.read(Preferences.storeReviewedByUser)) return;
+    if (!PlatformUtils.isAndroid || ref.read(Preferences.storeReviewedByUser)) return;
     final connectedAt = DateTime.now();
     var asking = false;
     _storeReviewWatch = ref.listen(statsNotifierProvider, (_, stats) async {
@@ -83,7 +81,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
 
   @override
   Stream<ConnectionStatus> build() async* {
-    if (Platform.isIOS) {
+    if (PlatformUtils.isIOS) {
       await _connectionRepo.setup().mapLeft((l) {
         loggy.error("error setting up connection repository", l);
       }).run();
@@ -105,7 +103,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       if (previous == null) return;
       final shouldReconnect = next == null || previous.id != next.id;
       if (shouldReconnect) {
-        await reconnect(next);
+        await following(() => reconnect(next));
       }
     });
     // Do not watch coreRestartSignal here. A mid-connect client switch (macOS stop-before-start)
@@ -113,14 +111,9 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     // further taps are ignored with no error. Proxy/stats notifiers already watch the signal.
 
     yield* _connectionRepo.watchConnectionStatus().doOnData((event) {
-      // A VPN that ended with its service is connected again once; the user still wants it, so
-      // startedByUser stays set until that reconnect fails.
-      final reconnecting =
-          event is Disconnected && event.connectionFailure is ServiceLost && _reconnectAfterServiceLoss();
       // A failed startup attempt is retried (see _restoreWithRetries): the user still wants to be
       // connected, and clearing it here made the first retry give up as if they had disconnected.
-      final failed = event is Disconnected && event.connectionFailure != null;
-      if (failed && PlatformUtils.isDesktop && !_restoring && !reconnecting) {
+      if (event case Disconnected(connectionFailure: final _?) when PlatformUtils.isDesktop && !_restoring) {
         Future.microtask(() => ref.read(Preferences.startedByUser.notifier).update(false));
       }
       // One call for every status buried failures at info, next to the ordinary
@@ -137,33 +130,23 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
 
   ConnectionRepository get _connectionRepo => ref.read(connectionRepositoryProvider);
 
-  /// When the last reconnect after a lost VPN service started.
-  DateTime? _serviceLossReconnectAt;
+  final _following = <Future<void>>{};
 
-  /// Connects again, after a short wait, when the VPN service of a connection the user started went
-  /// away (see [shouldReconnectAfterServiceLoss]). Returns whether it will.
-  bool _reconnectAfterServiceLoss() {
-    final now = DateTime.now();
-    final should = shouldReconnectAfterServiceLoss(
-      isDesktop: PlatformUtils.isDesktop,
-      startedByUser: ref.read(Preferences.startedByUser),
-      killSwitch: ref.read(ConfigOptions.killSwitch),
-      now: now,
-      lastReconnect: _serviceLossReconnectAt,
-    );
-    if (!should) return false;
-    _serviceLossReconnectAt = now;
-    loggy.warning("the VPN service went away with the connection; connecting again");
-    unawaited(
-      Future<void>.delayed(serviceLossReconnectDelay, () async {
-        // the user stopped it, or connected again, in the meantime
-        if (!ref.read(Preferences.startedByUser)) return;
-        if (state.value is! Disconnected) return;
-        await _connect();
-      }),
-    );
-    return true;
+  /// Runs [change], what the connection does to follow a changed setting or active profile.
+  Future<void> following(Future<void> Function() change) async {
+    final done = change();
+    _following.add(done);
+    try {
+      await done;
+    } finally {
+      _following.remove(done);
+    }
   }
+
+  /// Completes once the connection has followed every change so far. A widget's tap waits for it in
+  /// the background: iOS suspends the app when the tap ends, and a reconnect cut there stayed
+  /// disconnected.
+  Future<void> followed() => Future.wait([for (final change in _following) change.catchError((_) {})]);
 
   Future<void> mayConnect() async {
     if (state case AsyncData(:final value)) {
@@ -258,7 +241,9 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     }
   }
 
-  Future<void> reconnect(ProfileEntity? profile) async {
+  /// [restart] restarts the core even when the profile builds the config it already runs: a hot reload
+  /// changes nothing then, and an OpenVPN client its server refused for good stays as it is.
+  Future<void> reconnect(ProfileEntity? profile, {bool restart = false}) async {
     if (state case AsyncData(:final value) when value.isRunning) {
       if (profile == null) {
         loggy.info("no active profile, disconnecting");
@@ -266,7 +251,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       }
       loggy.info("active profile changed, reconnecting");
       await ref.read(Preferences.startedByUser.notifier).update(true);
-      await _connectionRepo.reconnect(profile, ref.read(Preferences.disableMemoryLimit)).mapLeft((err) async {
+      final disableMemoryLimit = ref.read(Preferences.disableMemoryLimit);
+      await _connectionRepo.reconnect(profile, disableMemoryLimit, restart: restart).mapLeft((err) async {
         loggy.warning("error reconnecting", err);
         state = AsyncError(err, StackTrace.current);
         await ref
@@ -377,7 +363,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
   /// The profile's config, downloaded again when it is gone and the profile is remote. iOS deleted
   /// the configs with Library/Caches, where they were kept, and the core then failed to open the
   /// file while the app stayed connecting (#2548); a local profile has no other copy, so it fails
-  /// with a message that says so.
+  /// with a message that says so. A failed download is shown with its reason (#2811).
   TaskEither<ConnectionFailure, Unit> _ensureConfig(
     ProfileEntity profile,
     ProfilePathResolver paths,
@@ -387,12 +373,12 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     final file = paths.file(profile.id);
     if (await file.exists()) return right(unit);
     loggy.warning("the config of profile [${profile.id}] is missing");
-    if (profile is RemoteProfileEntity) {
-      final updated = await (await profiles).upsertRemote(profile.url).run();
-      if (updated.isRight() && await file.exists()) return right(unit);
-      loggy.warning("could not download the missing config again", updated.getLeft().toNullable());
-    }
-    return left(ConnectionFailure.invalidConfig(t.errors.singbox.missingConfig));
+    if (profile is! RemoteProfileEntity) return left(ConnectionFailure.missingConfig(t));
+    final updated = await (await profiles).upsertRemote(profile.url, profileId: profile.id).run();
+    if (updated.isRight() && await file.exists()) return right(unit);
+    final reason = updated.getLeft().toNullable();
+    loggy.warning("could not download the missing config again", reason);
+    return left(ConnectionFailure.missingConfig(t, reason));
   });
 
   Future<void> _disconnect() async {

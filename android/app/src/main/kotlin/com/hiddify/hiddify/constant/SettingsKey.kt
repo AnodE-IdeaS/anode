@@ -7,6 +7,8 @@ object SettingsKey {
     const val KILL_SWITCH = "${KEY_PREFIX}kill-switch"
     const val KILL_SWITCH_ALLOW_LAN = "${KEY_PREFIX}kill-switch-allow-lan"
     const val KILL_SWITCH_HOLD = "${KEY_PREFIX}kill-switch-hold"
+    const val COMBINE_NETWORKS = "${KEY_PREFIX}network-bonding"
+    const val EXTERNAL_CONTROL = "${KEY_PREFIX}external_control"
     const val ACTIVE_CONFIG_PATH = "${KEY_PREFIX}active_config_path"
     const val ACTIVE_PROFILE_NAME = "${KEY_PREFIX}active_profile_name"
 
@@ -23,6 +25,9 @@ object SettingsKey {
     // cache
 
     const val STARTED_BY_USER = "${KEY_PREFIX}started_by_user"
+
+    // native only, no "flutter." prefix: the app clears started_by_user on its own on a failure
+    const val KILL_SWITCH_BLOCKED = "kill_switch_blocked"
     const val CONFIG_OPTIONS = "config_options_json"
 
 

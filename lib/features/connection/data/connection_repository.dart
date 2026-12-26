@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:fpdart/fpdart.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
-import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/dialog/widgets/admin_bg_service_dialogs.dart';
 import 'package:hiddify/core/utils/exception_handler.dart';
@@ -15,10 +13,13 @@ import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_path_resolver.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
+import 'package:hiddify/features/settings/data/app_proxy.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/core_interface/admin_permission_refused.dart';
-import 'package:hiddify/hiddifycore/core_interface/core_interface_desktop_tun.dart';
-import 'package:hiddify/hiddifycore/core_interface/core_interface_macos.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_interface_desktop_tun.dart'
+    if (dart.library.js_interop) 'package:hiddify/hiddifycore/core_interface/core_interface_native_web.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_interface_macos.dart'
+    if (dart.library.js_interop) 'package:hiddify/hiddifycore/core_interface/core_interface_native_web.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pbenum.dart' as hcore;
 import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
 import 'package:hiddify/singbox/model/core_status.dart';
@@ -38,7 +39,11 @@ abstract interface class ConnectionRepository {
   /// (watchConnectionStatus keeps reporting it as connected).
   TaskEither<ConnectionFailure, Unit> connect(ProfileEntity activeProfile, bool disableMemoryLimit);
   TaskEither<ConnectionFailure, Unit> disconnect();
-  TaskEither<ConnectionFailure, Unit> reconnect(ProfileEntity activeProfile, bool disableMemoryLimit);
+  TaskEither<ConnectionFailure, Unit> reconnect(
+    ProfileEntity activeProfile,
+    bool disableMemoryLimit, {
+    bool restart = false,
+  });
 }
 
 class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements ConnectionRepository {
@@ -88,7 +93,7 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
         CoreStopped() => Disconnected(event.getCoreAlert()),
         CoreStarting() => const Connecting(),
         CoreWaiting() => const Waiting(),
-        CoreNoAvailableProxies() => const NoAvailableProxies(),
+        CoreNoAvailableProxies(:final forwardingAdapter) => NoAvailableProxies(forwardingAdapter: forwardingAdapter),
         CoreStarted() => const Connected(),
         CoreStopping() => const Disconnecting(),
         CoreHotReloading() => const HotReloading(),
@@ -118,7 +123,11 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   );
 
   TaskEither<ConnectionFailure, Unit> _connectOnce(ProfileEntity activeProfile, bool disableMemoryLimit) =>
-      applyConfigOption(activeProfile).flatMap(
+      TaskEither<ConnectionFailure, Unit>.tryCatch(() async {
+        // Android: the app's own port must be free, or the core fails the whole start
+        await ensureAppProxyPortFree(ref);
+        return unit;
+      }, ConnectionFailure.unexpected).flatMap((_) => applyConfigOption(activeProfile)).flatMap(
         (_) =>
             TaskEither.tryCatch(() async {
               await _prepareAdminBgService(activeProfile);
@@ -137,11 +146,11 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     final options = _configOptionsSnapshot;
     if (options == null) return;
 
-    if (Platform.isMacOS) {
+    if (PlatformUtils.isMacOS) {
       await _prepareMacosAdminBgService(profile, options);
       return;
     }
-    if (!Platform.isWindows && !Platform.isLinux) return;
+    if (!PlatformUtils.isWindows && !PlatformUtils.isLinux) return;
     final core = singbox.core;
     if (core is! CoreInterfaceDesktopTun) return;
 
@@ -172,14 +181,26 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
         }
       case hcore.AdminBgServiceDecision.ADMIN_BG_SERVICE_ALREADY_CONNECTED:
         useAdminBg = true;
+      // an app that runs as administrator, for the kill switch's firewall: no prompt comes, and there
+      // is no other mode to offer
+      case hcore.AdminBgServiceDecision.ADMIN_BG_SERVICE_NEEDS_ADMIN when await core.isPrivileged():
+        useAdminBg = true;
       case hcore.AdminBgServiceDecision.ADMIN_BG_SERVICE_NEEDS_ADMIN:
-        if (options.enableTun && pref == UserAdminPreference.unset) {
-          final choice = await dialogs.showVpnAdminBgService();
+        // Router mode turns the TUN on too, but its choice was made in settings: it has no system
+        // proxy to fall back to, so the choice is not offered, only the prompt. VPN mode is offered
+        // next to the system proxy where the desktop can set it, and next to router mode on Linux
+        // where the kernel has nftables (ServiceMode.choices); with neither, only the prompt.
+        // the kill switch keeps VPN mode: the system proxy is not offered in its place
+        final systemProxy =
+            ServiceMode.choices.contains(ServiceMode.systemProxy) && !ref.read(ConfigOptions.killSwitch);
+        final router = PlatformUtils.isLinux && ServiceMode.choices.contains(ServiceMode.router);
+        if (options.enableTun && !options.routerMode && (systemProxy || router) && pref == UserAdminPreference.unset) {
+          final choice = await dialogs.showVpnAdminBgService(systemProxy: systemProxy, router: router);
           _vpnChoiceShown = true;
-          // the kill switch keeps VPN mode: no system proxy instead
-          if (choice == VpnAdminBgDialogResult.switchToSystemProxy && !ref.read(ConfigOptions.killSwitch)) {
+          if (choice == VpnAdminBgDialogResult.switchToSystemProxy) {
             return _switchToSystemProxy(profile);
           }
+          if (choice == VpnAdminBgDialogResult.switchToRouter) return _switchToRouter(profile);
           if (choice != VpnAdminBgDialogResult.connectWithAdmin) {
             throw const ConnectionFailure.missingPrivilege();
           }
@@ -224,13 +245,22 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
         : null;
 
     if (stripPrivileged) {
-      final stripped = options.copyWith(tlsTricks: options.tlsTricks.copyWith(mixedSniCase: false));
+      // the privileged features: the mixed SNI case and the SNI spoof with raw packets (every method
+      // but fake-ttl, which needs no rights)
+      final tricks = options.tlsTricks;
+      final stripped = options.copyWith(
+        tlsTricks: tricks.copyWith(
+          mixedSniCase: false,
+          spoofSni: ConfigOptions.tlsSpoofNeedsAdmin(tricks.spoofMethod) ? "" : tricks.spoofSni,
+        ),
+      );
       _configOptionsSnapshot = stripped;
-      final optionsResult = await singbox.changeOptions(stripped).run();
+      final optionsResult = await singbox.changeOptions(await withChainProfileContent(stripped)).run();
       optionsResult.match((error) => throw ConnectionFailure.unexpected(error), (_) {});
     } else if (useAdminBg) {
-      // Re-apply so setOptions sees useAdminBgService.
-      final optionsResult = await singbox.changeOptions(options).run();
+      // Re-apply so setOptions sees useAdminBgService. The snapshot has no chain profile content (it
+      // is compared with the settings), and the service can not read the app's configs folder.
+      final optionsResult = await singbox.changeOptions(await withChainProfileContent(options)).run();
       optionsResult.match((error) => throw ConnectionFailure.unexpected(error), (_) {});
     }
   }
@@ -252,7 +282,8 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     // Refusing the password prompt, or stopping the wait for it, goes back to the choice.
     while (true) {
       if (pref == UserAdminPreference.unset) {
-        final choice = await dialogs.showVpnAdminBgService();
+        // the kill switch keeps VPN mode: the system proxy is not offered in its place
+        final choice = await dialogs.showVpnAdminBgService(systemProxy: !ref.read(ConfigOptions.killSwitch));
         if (choice == VpnAdminBgDialogResult.switchToSystemProxy) return _switchToSystemProxy(profile);
         if (choice != VpnAdminBgDialogResult.connectWithAdmin) {
           throw const ConnectionFailure.missingPrivilege();
@@ -293,6 +324,15 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     await _prepareAdminBgService(profile);
   }
 
+  /// The user chose router mode in the VPN question: it becomes the service mode, and this connect
+  /// goes on in it, through the administrator prompt router mode needs as VPN mode does.
+  Future<void> _switchToRouter(ProfileEntity profile) async {
+    loggy.info("switching to router mode from the VPN question");
+    await ref.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.router);
+    (await applyConfigOption(profile).run()).match((failure) => throw failure, (_) {});
+    await _prepareAdminBgService(profile);
+  }
+
   Future<void> _persistAdminPreference(ProfileEntity profile, UserAdminPreference preference) async {
     final override = (profile.userOverride ?? const UserOverride()).copyWith(adminPreference: preference);
     final updated = profile.copyWith(userOverride: override);
@@ -319,8 +359,14 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   /// VPN, so a new service mode moves it. A hot reload would only change the core already running
   /// (proxy → VPN removed the system proxy and started no TUN), so the connection is stopped and
   /// made again, which also asks for admin consent.
+  ///
+  /// [restart] restarts the core instead of the hot reload (see `ConnectionNotifier.reconnect`).
   @override
-  TaskEither<ConnectionFailure, Unit> reconnect(ProfileEntity activeProfile, bool disableMemoryLimit) {
+  TaskEither<ConnectionFailure, Unit> reconnect(
+    ProfileEntity activeProfile,
+    bool disableMemoryLimit, {
+    bool restart = false,
+  }) {
     final before = _configOptionsSnapshot;
     return applyConfigOption(activeProfile).flatMap((_) {
       final after = _configOptionsSnapshot;
@@ -331,9 +377,22 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
         loggy.info("service mode changed from ${_serviceMode(before)} to ${_serviceMode(after)}, reconnecting");
         return disconnect().flatMap((_) => connect(activeProfile, disableMemoryLimit));
       }
+      // an app that runs as administrator has its VPN in its own engine, where nothing sets the kill
+      // switch's firewall: turned on now, it moves the VPN to the service
+      if (singbox.core case final CoreInterfaceDesktopTun core
+          when after != null &&
+              after.enableTun &&
+              after.killSwitch &&
+              after.killSwitchFirewall &&
+              !core.usesVpnService) {
+        loggy.info("the kill switch's firewall was turned on, reconnecting through the VPN service");
+        return disconnect().flatMap((_) => connect(activeProfile, disableMemoryLimit));
+      }
+      final path = profilePathResolver.file(activeProfile.id).path;
       // hot reload when possible, restart otherwise
-      return singbox
-          .reload(profilePathResolver.file(activeProfile.id).path, activeProfile.name, disableMemoryLimit)
+      return (restart
+              ? singbox.restart(path, activeProfile.name, disableMemoryLimit)
+              : singbox.reload(path, activeProfile.name, disableMemoryLimit))
           .mapLeft(UnexpectedConnectionFailure.new);
     });
   }
@@ -344,41 +403,43 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
           .mapLeft((l) => ConnectionFailure.invalidConfigOption(null, l))
           .flatMap(
             (overridedOptions) => TaskEither.tryCatch(() async {
-              if (!overridedOptions.chainStatus.isOff()) {
-                final isWarpLicenseAgreed = ref.read(Preferences.warpConsentGiven) == true;
-                final isWarpEnabled = [
-                  overridedOptions.unblocker.mode,
-                  overridedOptions.extraSecurity.mode,
-                ].any((key) => ChainMode.fromKey(key)?.isWarp() ?? false);
-                if (!isWarpLicenseAgreed && isWarpEnabled) {
-                  final isAgreed = await ref.read(dialogNotifierProvider.notifier).showWarpLicense();
-                  if (isAgreed == true) {
-                    await ref.read(Preferences.warpConsentGiven.notifier).update(true);
-                    // return (await applyConfigOption(prof).run()).match((l) => throw l, (_) => unit);
-                  } else {
-                    throw const MissingWarpLicense();
-                  }
-                }
-
-                final isPsiphonLicenseAgreed = ref.read(Preferences.psiphonConsentGiven) == true;
-                final isPsiphonEnabled = [
-                  overridedOptions.unblocker.mode,
-                  overridedOptions.extraSecurity.mode,
-                ].any((key) => ChainMode.fromKey(key)?.isPsiphon() ?? false);
-                if (!isPsiphonLicenseAgreed && isPsiphonEnabled) {
-                  final isAgreed = await ref.read(dialogNotifierProvider.notifier).showPsiphonLicense();
-                  if (isAgreed == true) {
-                    await ref.read(Preferences.psiphonConsentGiven.notifier).update(true);
-                  } else {
-                    throw const MissingPsiphonLicense();
-                  }
-                }
+              // only the hop the chain status turns on runs: the other chain's mode is sent too,
+              // and asking for its consent showed the WARP terms for a Psiphon unblocker
+              final hop = overridedOptions.chainModeInUse;
+              if (hop != null && !await ref.read(dialogNotifierProvider.notifier).askChainConsent(hop)) {
+                throw hop.isWarp() ? const MissingWarpLicense() : const MissingPsiphonLicense();
               }
 
               _configOptionsSnapshot = overridedOptions;
-              final optionsResult = await singbox.changeOptions(overridedOptions).run();
+              final optionsResult = await singbox.changeOptions(await withChainProfileContent(overridedOptions)).run();
               optionsResult.match((error) => throw ConnectionFailure.unexpected(error), (_) {});
               return unit;
             }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)),
           );
+
+  /// [options] with the config of the profile a "profile" chain hop takes its proxies from:
+  /// see [withChainProfileContentFrom].
+  @visibleForTesting
+  Future<SingboxConfigOption> withChainProfileContent(SingboxConfigOption options) =>
+      withChainProfileContentFrom(options, profilePathResolver);
+}
+
+/// [options] with the config of the profile a "profile" chain hop takes its proxies from, read from
+/// the app's configs folder: the engine that runs the hop may not reach that folder (the desktop
+/// service, the macOS extension). A missing file is left to the core, which refuses the start.
+Future<SingboxConfigOption> withChainProfileContentFrom(SingboxConfigOption options, ProfilePathResolver resolver) async {
+  if (options.chainModeInUse != ChainMode.profile) return options;
+  Future<String?> read(String? id) async {
+    if (id == null || id.isEmpty) return null;
+    final file = resolver.file(id);
+    return await file.exists() ? file.readAsString() : null;
+  }
+
+  return switch (options.chainStatus) {
+    ChainStatus.extraSecurity => options.copyWith.extraSecurity.profile(
+      content: await read(options.extraSecurity.profile.id),
+    ),
+    ChainStatus.unblocker => options.copyWith.unblocker.profile(content: await read(options.unblocker.profile.id)),
+    ChainStatus.off => options,
+  };
 }

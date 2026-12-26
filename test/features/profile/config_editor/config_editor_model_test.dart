@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +179,238 @@ void main() {
     test('puts server, port and the account fields first', () {
       final vless = schema.outbounds['vless']!;
       expect(essentialsOf('vless', vless, docs).take(3), ['server', 'server_port', 'uuid']);
+    });
+
+    test('offers the IKEv2 client with its account fields, not the server', () {
+      final ikev2 = schema.endpoints['ikev2-client'];
+      expect(ikev2, isNotNull);
+      expect(essentialsOf('ikev2-client', ikev2!, docs).take(5), [
+        'server',
+        'server_port',
+        'pre_shared_key',
+        'username',
+        'password',
+      ]);
+      expect(hiddenProtocols, contains('ikev2-server'));
+    });
+
+    test('offers the SSTP client, not the server', () {
+      expect(schema.endpoints['sstp-client'], isNotNull);
+      expect(hiddenProtocols, contains('sstp-server'));
+      expect(hiddenProtocols, isNot(contains('sstp-client')));
+    });
+  });
+
+  group('references', () {
+    ConfigDocument doc() => ConfigDocument({
+      'outbounds': [
+        {'type': 'vless', 'tag': 'A'},
+        {'type': 'vless', 'tag': 'B', 'detour': 'A'},
+        {'type': 'selector', 'tag': 'G', 'outbounds': ['A', 'B'], 'default': 'A'},
+      ],
+      'endpoints': [
+        {'type': 'warp', 'tag': 'W', 'profile': {'detour': 'A'}},
+      ],
+    });
+
+    test('a rename takes every reference with it', () {
+      final d = doc();
+      d.replace(ConfigItemKind.outbound, 0, {'type': 'vless', 'tag': 'Home'});
+      expect(d.retarget('A', 'Home'), hasLength(3));
+      expect(d.items(ConfigItemKind.outbound)[1]['detour'], 'Home');
+      expect(d.items(ConfigItemKind.outbound)[2]['outbounds'], ['Home', 'B']);
+      expect(d.items(ConfigItemKind.outbound)[2]['default'], 'Home');
+      expect(d.items(ConfigItemKind.endpoint)[0]['profile'], {'detour': 'Home'});
+    });
+
+    test('a removal leaves no reference to the item, and its undo puts them back', () {
+      final d = doc();
+      final before = d.encode();
+      final removed = d.removeAt(ConfigItemKind.outbound, 0);
+      final undo = d.retarget('A', null);
+      expect(d.encode(), isNot(contains('"A"')));
+      expect(d.items(ConfigItemKind.outbound)[1]['outbounds'], ['B']);
+      d.insert(ConfigItemKind.outbound, 0, removed);
+      for (final restore in undo) {
+        restore();
+      }
+      expect(jsonDecode(d.encode()), jsonDecode(before));
+    });
+
+    test('another item with the same tag keeps the references', () {
+      final d = doc()..add(ConfigItemKind.outbound, {'type': 'trojan', 'tag': 'A'});
+      d.removeAt(ConfigItemKind.outbound, 0);
+      expect(d.retarget('A', null), isEmpty);
+      expect(d.items(ConfigItemKind.outbound)[0]['detour'], 'A');
+    });
+  });
+
+  test('a field with the wrong kind of value is named, and does not break the list', () {
+    for (final (item, field) in [
+      ({'type': 'vless', 'tag': 5}, 'tag'),
+      ({'type': 1}, 'type'),
+      ({'type': 'vless', 'tls': true}, 'tls'),
+      ({'type': 'vless', 'transport': 'ws'}, 'transport'),
+    ]) {
+      expect(wrongTypeField(item), field);
+      insecureReason(item);
+      ConfigProblems.of(ConfigDocument({'outbounds': [item]}));
+    }
+    expect(wrongTypeField({'type': 'vless', 'tag': 'a', 'tls': {'enabled': true}}), isNull);
+    insecureReason({'type': 'shadowsocks', 'method': 5});
+    insecureReason({'type': 'vless', 'encryption': 1});
+  });
+
+  group('import', () {
+    ConfigDocument existing() => ConfigDocument({
+      'outbounds': [
+        {'type': 'vless', 'tag': 'server', 'server': '1.1.1.1', 'server_port': 443},
+      ],
+      'endpoints': <dynamic>[],
+    });
+
+    test('adds the proxies of a parsed link after the ones already in the profile', () {
+      final doc = existing();
+      final added = doc.importFrom(
+        jsonEncode({
+          'outbounds': [
+            {'type': 'trojan', 'tag': 'second', 'server': '2.2.2.2', 'server_port': 443},
+          ],
+        }),
+      );
+      expect(added, 1);
+      expect(doc.items(ConfigItemKind.outbound).map((o) => o['tag']), ['server', 'second']);
+    });
+
+    test('leaves out groups and the built-in outbounds, keeps endpoints', () {
+      final doc = existing();
+      final added = doc.importFrom(
+        jsonEncode({
+          'outbounds': [
+            {
+              'type': 'selector',
+              'tag': 'select',
+              'outbounds': ['a'],
+            },
+            {
+              'type': 'urltest',
+              'tag': 'auto',
+              'outbounds': ['a'],
+            },
+            {'type': 'direct', 'tag': 'direct'},
+            {'type': 'block', 'tag': 'block'},
+            {'type': 'vmess', 'tag': 'a', 'server': '3.3.3.3', 'server_port': 80},
+          ],
+          'endpoints': [
+            {'type': 'wireguard', 'tag': 'wg'},
+          ],
+        }),
+      );
+      expect(added, 2);
+      expect(doc.items(ConfigItemKind.outbound).map((o) => o['tag']), ['server', 'a']);
+      expect(doc.items(ConfigItemKind.endpoint).map((o) => o['tag']), ['wg']);
+    });
+
+    test('a taken tag gets a number, and a detour of the same import follows it', () {
+      final doc = existing();
+      doc.importFrom(
+        jsonEncode({
+          'outbounds': [
+            {'type': 'vless', 'tag': 'server', 'server': '4.4.4.4', 'server_port': 443},
+            {'type': 'socks', 'tag': 'via', 'server': '5.5.5.5', 'server_port': 1080, 'detour': 'server'},
+          ],
+        }),
+      );
+      final outbounds = doc.items(ConfigItemKind.outbound);
+      expect(outbounds.map((o) => o['tag']), ['server', 'server-2', 'via']);
+      expect(outbounds[0]['server'], '1.1.1.1');
+      expect(outbounds[2]['detour'], 'server-2');
+    });
+
+    test('a detour to a tag two imported items share follows the first', () {
+      final doc = existing();
+      doc.importFrom(
+        jsonEncode({
+          'outbounds': [
+            {'type': 'vless', 'tag': 'x', 'server': '7.7.7.7', 'server_port': 443},
+            {'type': 'vless', 'tag': 'x', 'server': '8.8.8.8', 'server_port': 443},
+            {'type': 'socks', 'tag': 'via', 'server': '9.9.9.9', 'server_port': 1080, 'detour': 'x'},
+          ],
+        }),
+      );
+      final outbounds = doc.items(ConfigItemKind.outbound);
+      expect(outbounds.map((o) => o['tag']), ['server', 'x', 'x-2', 'via']);
+      expect(outbounds[3]['detour'], 'x');
+    });
+
+    test('an item without a tag is named after its type', () {
+      final doc = existing();
+      doc.importFrom(
+        jsonEncode({
+          'outbounds': [
+            {'type': 'vless', 'server': '6.6.6.6', 'server_port': 443},
+          ],
+        }),
+      );
+      expect(doc.items(ConfigItemKind.outbound).last['tag'], 'vless');
+    });
+
+    test('adds nothing from text that is not a config', () {
+      final doc = existing();
+      expect(doc.importFrom('not json'), 0);
+      expect(doc.importFrom('[1, 2]'), 0);
+      expect(doc.importFrom(''), 0);
+      expect(doc.count, 1);
+    });
+  });
+
+  group('problems', () {
+    Map<String, dynamic> vless(String tag, {String uuid = 'u1', String sni = 'a.com'}) => {
+      'type': 'vless',
+      'tag': tag,
+      'server': '1.2.3.4',
+      'server_port': 443,
+      'uuid': uuid,
+      'tls': {'enabled': true, 'server_name': sni},
+    };
+    Map<String, dynamic> plainSocks(String tag) => {'type': 'socks', 'tag': tag, 'server': '5.6.7.8', 'server_port': 1080};
+
+    test('finds copies under another name, whatever the key order, and never a different proxy', () {
+      final reordered = {
+        'tls': {'server_name': 'a.com', 'enabled': true},
+        'uuid': 'u1',
+        'server_port': 443,
+        'server': '1.2.3.4',
+        'tag': 'copy',
+        'type': 'vless',
+      };
+      final doc = ConfigDocument({
+        'outbounds': [vless('first'), reordered, vless('other uuid', uuid: 'u2'), vless('other sni', sni: 'b.com')],
+      });
+      final problems = ConfigProblems.of(doc, schema: schema);
+      expect(problems.duplicates, {(kind: ConfigItemKind.outbound, index: 1): 'first'});
+      expect(problems.unreadable, isEmpty);
+    });
+
+    test('marks unreadable items, and leaves groups and built-in outbounds alone', () {
+      final doc = ConfigDocument({
+        'outbounds': [
+          plainSocks('socks'),
+          {'type': 'no-such-protocol', 'tag': 'x'},
+          {'tag': 'no type'},
+          'not an object',
+          {'type': 'selector', 'tag': 'select', 'outbounds': <dynamic>[]},
+          {'type': 'selector', 'tag': 'select2', 'outbounds': <dynamic>[]},
+          {'type': 'direct', 'tag': 'direct'},
+        ],
+      });
+      final problems = ConfigProblems.of(doc, schema: schema);
+      expect(problems.unreadable, {
+        (kind: ConfigItemKind.outbound, index: 1),
+        (kind: ConfigItemKind.outbound, index: 2),
+        (kind: ConfigItemKind.outbound, index: 3),
+      });
+      expect(problems.duplicates, isEmpty);
     });
   });
 }

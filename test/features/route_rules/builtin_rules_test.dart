@@ -13,6 +13,7 @@ import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/overview/sections/routing_options_page.dart';
 import 'package:hiddify/hiddifycore/generated/v2/config/route_rule.pb.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -198,6 +199,34 @@ void main() {
       ]);
     });
 
+    test("keeps the Apple services rule's switch only where the rule still holds Apple's services", () async {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final expected = {
+        TargetPlatform.iOS: 'builtin:systemDirect on',
+        TargetPlatform.macOS: 'builtin:systemDirect on',
+        TargetPlatform.android: 'builtin:systemDirect off',
+        TargetPlatform.windows: 'builtin:systemDirect off',
+        TargetPlatform.linux: 'builtin:systemDirect off',
+      };
+      for (final MapEntry(key: platform, value: systemDirect) in expected.entries) {
+        debugDefaultTargetPlatformOverride = platform;
+        // saved by v5.5, where the rule held only Apple's services and was on by default on every platform
+        save([
+          Rule(name: 'builtin:bypassLan', enabled: true),
+          Rule(name: 'builtin:appleDirect', enabled: true),
+          Rule(name: 'builtin:blockAds', enabled: false),
+          Rule(name: 'builtin:bypassRegion', enabled: true),
+        ]);
+        final container = await open();
+        expect(current(container), [
+          'builtin:bypassLan on',
+          systemDirect,
+          'builtin:blockAds off',
+          'builtin:bypassRegion on',
+        ], reason: platform.name);
+      }
+    });
+
     test('drops the region rule while the region is Other', () async {
       save([
         custom('a'),
@@ -282,6 +311,17 @@ void main() {
       expect(current(container), expected);
 
       expect(current(await open()), expected);
+    });
+
+    test('duplicates a built-in rule as an editable rule named as the list shows it', () async {
+      final container = await open();
+      final t = await container.read(translationsProvider.future);
+      final name = BuiltinRule.blockAds.present(t, Region.ir);
+      final order = await container.read(rulesNotifierProvider.notifier).duplicateRule(2, builtinName: name);
+      expect(order, 3);
+      final copy = container.read(rulesNotifierProvider)[3];
+      expect(copy.name, name);
+      expect(BuiltinRule.of(copy), isNull);
     });
 
     test('resets to the default list', () async {
@@ -449,6 +489,7 @@ void main() {
                 name: 'rule',
                 builder: (context, state) => Text('rule page ${state.pathParameters['orderId']}'),
               ),
+              GoRoute(path: 'route-test', name: 'routeTest', builder: (context, state) => const Text('route test page')),
             ],
           ),
         ],
@@ -480,6 +521,25 @@ void main() {
       await tester.tap(find.text('Ads and malware'));
       await tester.pumpAndSettle();
       expect(find.text('rule page 2'), findsOneWidget);
+    });
+
+    testWidgets('opens the route test from its menu', (tester) async {
+      await show(tester);
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test route'));
+      await tester.pumpAndSettle();
+      expect(find.text('route test page'), findsOneWidget);
+    });
+
+    testWidgets('blocks the other traffic when the user picks Block', (tester) async {
+      final container = await show(tester);
+      await tester.tap(find.text('Other traffic'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block').last);
+      await tester.pumpAndSettle();
+      expect(container.read(ConfigOptions.defaultOutbound), DefaultOutbound.block);
+      expect(find.text('Traffic no rule matches is blocked'), findsOneWidget);
     });
 
     testWidgets('offers to duplicate a built-in rule on a long press, not to delete it', (tester) async {

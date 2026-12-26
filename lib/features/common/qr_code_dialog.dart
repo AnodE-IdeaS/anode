@@ -21,6 +21,7 @@ import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
+import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -132,7 +133,7 @@ class ShareProfileDialog extends HookConsumerWidget {
 
   /// The most the clipboard takes. Android sends a copy through a binder transaction of at most
   /// 1 MB, two bytes a character, shared with the rest of the call; other platforms take far more.
-  static int get maxClipboardChars => Platform.isAndroid ? 256 * 1024 : 4 * 1024 * 1024;
+  static int get maxClipboardChars => PlatformUtils.isAndroid ? 256 * 1024 : 4 * 1024 * 1024;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,9 +201,9 @@ class ShareProfileDialog extends HookConsumerWidget {
                       lockNote: link == null ? configHint : share.mode.linkOnly,
                     ),
                     if (link != null) ...[
-                      if (_canSendToTv && ref.watch(isAndroidTvProvider).value == false) ...[
+                      if (_canSendToDevice && ref.watch(isAndroidTvProvider).value == false) ...[
                         const Gap(8),
-                        _SendToTv(link),
+                        _SendToDevice(link),
                       ],
                     ],
                     if (link == null && json != null && json.length > maxClipboardChars) ...[
@@ -230,8 +231,9 @@ class ShareProfileDialog extends HookConsumerWidget {
     );
   }
 
-  /// Phones only: they have the camera to scan the TV's code.
-  static bool get _canSendToTv => Platform.isAndroid || Platform.isIOS;
+  /// Phones scan the receiver's code; a computer, without a camera, types the address it shows. A
+  /// TV sends nothing: typing an address with a remote is no easier than typing the link.
+  static bool get _canSendToDevice => PlatformUtils.isAndroid || PlatformUtils.isIOS || PlatformUtils.isDesktop;
 }
 
 /// Shares an encrypted profile as the encrypted text it came as, or disguised as ordinary text.
@@ -364,7 +366,7 @@ class _StealthShare extends HookConsumerWidget {
     final disguised = needEnvelope ? envelope : bare; // what the methods write
     final plain = sealed ? envelope : bare; // what normal shows
     final eager = disguised != null && disguised.length <= eagerEncodeChars;
-    final variants = useFuture(
+    final encoded = useFuture(
       useMemoized(
         () => disguised == null
             ? null
@@ -375,28 +377,37 @@ class _StealthShare extends HookConsumerWidget {
                 lang: o.lang,
                 picked: o.method,
                 carriers: carriers,
-              ),
+              ).then((variants) => (of: disguised, variants: variants)),
         // the picked method is a key: only its failure is an error, so a pick asks again
         [disguised, o.lang, o.method, carriersKey],
       ),
     );
+    // useFuture keeps its last data while the next is made, so the lengths of the other methods stay
+    // when one is picked. Only what was made of this very text is shown: the text from before a
+    // password was set opens without it, and must not be left there to copy or send.
+    final variants = disguised != null && encoded.data?.of == disguised ? encoded.data?.variants : null;
+    // a password still being typed is not in the text yet
+    final passwordPending = lockPassword != o.lockPassword || openSecret != o.openSecret;
     // normal needs no encoding: it shows even while the lengths of the other methods are counted
-    final text = o.method == null ? plain : variants.data?.texts[o.method];
+    final text = passwordPending
+        ? null
+        : o.method == null
+        ? plain
+        : variants?.texts[o.method];
     final error =
         locked.error ??
         (sealed || o.method != null ? opened.error : null) ??
-        (o.method == null ? null : variants.error ?? variants.data?.error);
+        (o.method == null ? null : encoded.error ?? variants?.error);
     final busy =
         !failed &&
         (source == null ||
             locked.connectionState == ConnectionState.waiting ||
             ((sealed || (o.method != null && needEnvelope)) && opened.connectionState == ConnectionState.waiting) ||
-            (o.method != null && variants.connectionState == ConnectionState.waiting) ||
-            lockPassword != o.lockPassword ||
-            openSecret != o.openSecret ||
+            (o.method != null && encoded.connectionState == ConnectionState.waiting) ||
+            passwordPending ||
             carriersKey != carriersNow);
     final lengths = {
-      for (final MapEntry(:key, :value) in (variants.data?.texts ?? const <String?, String>{}).entries)
+      for (final MapEntry(:key, :value) in (variants?.texts ?? const <String?, String>{}).entries)
         if (key != null) key: value.runes.length,
       null: ?plain?.runes.length,
     };
@@ -423,10 +434,10 @@ class _StealthShare extends HookConsumerWidget {
       if (fits(shown)) return shown;
       // of what the picked form holds: the sealed text for a disguise
       final base = o.method == null ? plain : disguised;
-      final shorter = [if (base != null) compact(base), ?variants.data?.texts[compressedMethod]].where(fits).toList()
+      final shorter = [if (base != null) compact(base), ?variants?.texts[compressedMethod]].where(fits).toList()
         ..sort((a, b) => utf8.encode(a).length.compareTo(utf8.encode(b).length));
       return shorter.firstOrNull;
-    }, [text, plain, disguised, variants.data]);
+    }, [text, plain, disguised, variants]);
     // said under the code when it is not the text shown (a JSON's indentation aside)
     final qrDiffers = qrData != null && text != null && qrData != text && !isJson;
     final rtl = o.method != null && o.lang == 'fa';
@@ -754,25 +765,28 @@ class _ErrorLine extends StatelessWidget {
   }
 }
 
-/// Sends [link] to Hiddify on a TV on the same network: scans the code the TV shows in its add
-/// profile sheet, then sends the link to it, where the TV user imports it.
-class _SendToTv extends HookConsumerWidget {
-  const _SendToTv(this.link);
+/// Sends [link] to Hiddify on another device on the same network: a TV's add profile sheet, or a
+/// computer's "Other device". A phone scans the code the receiver shows; a computer, which has no
+/// camera, types the address shown under it. The user there then imports the link.
+class _SendToDevice extends HookConsumerWidget {
+  const _SendToDevice(this.link);
 
   final String link;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    final text = t.pages.profiles.share.toTv;
+    final text = t.pages.profiles.share.toDevice;
     final sending = useState(false);
 
     Future<void> send() async {
       if (sending.value) return;
-      final scanned = await ref.read(dialogNotifierProvider.notifier).showQrScanner(hint: text.scanHint);
-      if (scanned == null || !context.mounted) return;
+      final address = PlatformUtils.isDesktop
+          ? await showDialog<String>(context: context, builder: (_) => const _ReceiverAddressDialog())
+          : await ref.read(dialogNotifierProvider.notifier).showQrScanner(hint: text.scanHint);
+      if (address == null || !context.mounted) return;
       sending.value = true;
-      final result = await sendLinkToTv(scanned, link);
+      final result = await sendLinkToTv(address, link);
       if (!context.mounted) return;
       sending.value = false;
       final notifications = ref.read(inAppNotificationControllerProvider);
@@ -780,7 +794,7 @@ class _SendToTv extends HookConsumerWidget {
         case SendToTvResult.sent:
           notifications.showSuccessToast(text.sent);
         case SendToTvResult.notTvCode:
-          notifications.showErrorToast(text.notTvCode);
+          notifications.showErrorToast(text.notCode);
         case SendToTvResult.expired:
           notifications.showErrorToast(text.expired);
         case SendToTvResult.busy:
@@ -798,8 +812,57 @@ class _SendToTv extends HookConsumerWidget {
       onPressed: sending.value ? null : send,
       icon: sending.value
           ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-          : const Icon(Icons.tv_rounded),
+          : const Icon(Icons.devices_rounded),
       label: Text(text.button),
+    );
+  }
+}
+
+/// Asks for the address another device shows to receive a link, as it shows it
+/// ("192.168.1.20:41234/123456"). Pops it, or null.
+class _ReceiverAddressDialog extends HookConsumerWidget {
+  const _ReceiverAddressDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final text = t.pages.profiles.share.toDevice;
+    final controller = useTextEditingController();
+    void submit() {
+      if (controller.text.trim().isNotEmpty) Navigator.of(context).pop(controller.text.trim());
+    }
+
+    return AlertDialog(
+      icon: const Icon(Icons.devices_rounded),
+      title: Text(text.button),
+      content: ConstrainedBox(
+        constraints: AlertDialogConst.boxConstraints,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(text.typeHint),
+            const Gap(16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.url,
+              style: const TextStyle(fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                labelText: text.typeLabel,
+                hintText: '192.168.1.20:41234/123456',
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.cancel)),
+        FilledButton(onPressed: submit, child: Text(text.send)),
+      ],
     );
   }
 }
@@ -816,7 +879,7 @@ class _ConfigActions extends HookConsumerWidget {
   final String extension;
 
   /// Share sheets that take a file: Linux has none, and Windows' does not take files.
-  static bool get _canShareFiles => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  static bool get _canShareFiles => PlatformUtils.isAndroid || PlatformUtils.isIOS || PlatformUtils.isMacOS;
 
   String get _fileName {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();

@@ -13,7 +13,7 @@ inputs:
     required: true
   flutter-version:
     description: Flutter SDK version. Keep it in step with `environment.flutter` in pubspec.yaml.
-    default: 3.50.2
+    default: 3.50.3
   install-deps:
     description: Run `make <platform>-install-deps`. Not needed to analyze and test.
     default: 'true'
@@ -28,9 +28,28 @@ runs:
   steps:
     # Flutter publishes no Linux arm64 SDK archive, so arm64 uses the SDK git checkout that
     # `make linux-arm64-install-deps` makes in ~/develop/flutter.
+    # Git Bash has no unzip, and the Windows Flutter SDK is a zip. A cache miss then fails
+    # setup.sh with "unzip: command not found" before the cache can be saved.
+    # The shim extracts with Windows tar.exe. Git's GNU tar reads the D: temp path as a
+    # remote host and fails with "tar: Cannot connect to D: resolve failed".
+    - name: Provide unzip to Git Bash
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/unzip-shim"
+        mkdir -p "$dir"
+        cp "${{ github.action_path }}/unzip-shim" "$dir/unzip"
+        chmod +x "$dir/unzip"
+        echo "$dir" >> "$GITHUB_PATH"
+
     - name: Install Flutter
       if: inputs.platform != 'linux-arm64'
-      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      # The build workflows set CHANNEL (the Makefile's dev/prod) for the whole job, and since
+      # v2.23.0 the action's setup.sh takes an inherited CHANNEL over its channel input, which
+      # then looks for this version in a Flutter "dev" channel and fails.
+      env:
+        CHANNEL: stable
       with:
         flutter-version: ${{ inputs.flutter-version }}
         channel: stable
@@ -62,7 +81,7 @@ runs:
 
     - name: Download the generated code
       if: inputs.generated-code == 'true'
-      uses: actions/download-artifact@v7
+      uses: actions/download-artifact@v8
       with:
         name: generated-code
         path: .generated-code

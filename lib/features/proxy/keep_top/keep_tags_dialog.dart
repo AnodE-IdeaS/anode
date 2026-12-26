@@ -7,15 +7,15 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
+import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/keep_top/country_names.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
 import 'package:hiddify/features/proxy/widget/proxy_tile.dart';
 import 'package:hiddify/features/proxy/widget/upload_test_dialog.dart';
-import 'package:hiddify/gen/fonts.gen.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
-import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:protobuf/protobuf.dart';
@@ -29,9 +29,9 @@ enum _Status { answering, paused }
 /// The quick filters that narrow the list; each kind of filter counts with the others in place.
 enum _Facet { status, protocol, transport, country }
 
-/// How many proxies the picker's speed test has the core test at a time, how long it waits for
-/// the core to say it tests one, and for the test to end.
-const _speedTestsAtOnce = 3;
+/// How many proxies the picker's speed test hands the core beside the ones measured at once (they
+/// connect meanwhile), how long it waits for the core to say it tests one, and for the test to end.
+const _speedTestsAhead = 2;
 const _speedTestSeen = Duration(seconds: 4);
 const _speedTestWait = Duration(minutes: 2);
 
@@ -49,6 +49,10 @@ const _countryGroup = '+';
 
 /// The country filter's entry for the proxies of no known country.
 const _otherCountries = '*';
+
+/// The locale for a name that is Latin in every language, a protocol's: in Persian the app font turns
+/// Latin digits Persian, and Hysteria2 must not read Hysteria۲.
+const latinName = Locale('en');
 
 /// The protocol a sing-box [type] is, as the core names it on the proxy page.
 String protocolName(String type) => switch (type) {
@@ -77,6 +81,8 @@ String protocolName(String type) => switch (type) {
   'mieru' => 'Mieru',
   'awg' => 'Awg',
   'dnstt' => 'DNSTT',
+  'ikev2-client' => 'IKEv2',
+  'sstp-client' => 'SSTP',
   'xray' => 'xray',
   '' => '?',
   _ => type[0].toUpperCase() + type.substring(1),
@@ -100,7 +106,7 @@ String flagOf(String code) => String.fromCharCodes(code.codeUnits.map((c) => c -
 /// Which of [profile]'s [proxies] run, chosen on a list like the proxy page's: their ping and
 /// speeds, sorted and filtered by country, protocol and status, and tested one, the chosen, the
 /// fastest or all at once. Proxies keep top paused can be run for the while, and go back to how
-/// they were when the picker is dismissed. Pops the chosen tags in the profile's order.
+/// they were when the picker closes. Pops the chosen tags in the profile's order.
 class KeepTagsDialog extends HookConsumerWidget {
   const KeepTagsDialog({super.key, required this.profile, required this.proxies});
 
@@ -155,7 +161,11 @@ class KeepTagsDialog extends HookConsumerWidget {
     final showChosen = useState(true);
 
     // what the core knows of the proxies it runs: ping, speeds
-    final group = ref.watch(proxiesOverviewNotifierProvider).value;
+    // the main group, with every proxy, even while the proxies page shows a routing rule's group
+    ref.watch(proxiesOverviewNotifierProvider);
+    // it is the active profile's: another profile's proxies are chosen without pings
+    final active = ref.watch(activeProfileProvider).value?.id == profile.id;
+    final group = active ? ref.read(proxiesOverviewNotifierProvider.notifier).mainGroup : null;
     final live = {
       for (final e in group?.items ?? const <OutboundInfo>[])
         if (!e.isGroup) e.tag: e,
@@ -307,10 +317,13 @@ class KeepTagsDialog extends HookConsumerWidget {
     Future<void> speedTestTags(List<String> targets) async {
       final run = ++speedRun.value;
       final notifier = ref.read(proxiesOverviewNotifierProvider.notifier);
+      final atOnce = ref.read(ConfigOptions.speedTestParallel).clamp(1, 10) + _speedTestsAhead;
       bool stopped() => speedRun.value != run;
       bool testing(String tag) {
         final proxy = liveNow.value[tag];
-        return proxy != null && (proxy.uploadTesting || proxy.downloadTesting);
+        // a test waiting for its turn has not ended either
+        return proxy != null &&
+            (proxy.uploadTesting || proxy.uploadQueued || proxy.downloadTesting || proxy.downloadQueued);
       }
 
       final left = [...targets];
@@ -334,18 +347,24 @@ class KeepTagsDialog extends HookConsumerWidget {
         }
       }
 
-      await Future.wait([for (var i = 0; i < _speedTestsAtOnce; i++) worker()]);
+      await Future.wait([for (var i = 0; i < atOnce; i++) worker()]);
     }
 
     // a ping costs next to nothing: it runs at once on the proxies shown, the ones at rest too,
     // which the core loads a few at a time for it
     Future<void> pingTags(List<String> targets) async {
       if (targets.isEmpty) return;
-      pinging.value = {for (final tag in targets) tag: live[tag]!.urlTestTime.seconds.toInt()};
+      final asked = {for (final tag in targets) tag: live[tag]!.urlTestTime.seconds.toInt()};
+      pinging.value = asked;
       // one that never answers, or was not tested, stops saying so
       pingTimeout.value?.cancel();
       pingTimeout.value = Timer(const Duration(seconds: 30), () => pinging.value = const {});
-      await ref.read(proxiesOverviewNotifierProvider.notifier).urlTestProxies(targets);
+      final started = await ref.read(proxiesOverviewNotifierProvider.notifier).urlTestProxies(targets);
+      // a test the core did not take has no result to wait for; a later ping keeps its own rows
+      if (!started && context.mounted && identical(pinging.value, asked)) {
+        pingTimeout.value?.cancel();
+        pinging.value = const {};
+      }
     }
 
     Future<void> ping() => pingTags(shownLive);
@@ -387,7 +406,7 @@ class KeepTagsDialog extends HookConsumerWidget {
 
     Future<void> wake() async {
       woke.value = true;
-      await ref.read(keepTopNotifierProvider.notifier).wakeAll(profile);
+      await ref.read(keepTopNotifierProvider.notifier).wakeAll(profile.id);
     }
 
     final pausedCount = connected ? tags.where(paused).length : 0;
@@ -397,15 +416,14 @@ class KeepTagsDialog extends HookConsumerWidget {
       if (connected && pausedCount > 0 && !woke.value) unawaited(wake());
       return null;
     }, [connected]);
-    final emoji = PlatformUtils.isWindows ? FontFamily.emoji : null;
     // a group of rare countries by their flags: "🇬🇧 🇹🇼 🇮🇹 🇰🇷"
     String groupLabel(String group) => countryGroups[group]!.map(flagOf).join('  ');
 
     return PopScope(
-      // dismissed: the proxies run as they did before the picker woke them
+      // the proxies run as they did before the picker woke them; what was chosen is saved by the caller
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop && result == null && woke.value) {
-          unawaited(ref.read(keepTopNotifierProvider.notifier).restore(profile));
+        if (didPop && woke.value) {
+          unawaited(ref.read(keepTopNotifierProvider.notifier).restore(profile.id));
         }
       },
       child: Dialog(
@@ -547,7 +565,6 @@ class KeepTagsDialog extends HookConsumerWidget {
                       ],
                       selected: countryFilter.value,
                       onChanged: (value) => countryFilter.value = value,
-                      style: TextStyle(fontFamily: emoji),
                       // a country by its code or name; a group by those of its countries
                       searchTerms: (entry) => [
                         for (final code in countryGroups[entry] ?? [entry]) '$code ${countryNames[code] ?? ''}',
@@ -644,7 +661,7 @@ class KeepTagsDialog extends HookConsumerWidget {
                               heroTag: 'keep-tags-speed-test',
                               onPressed: shownLive.isEmpty && chosenLive.isEmpty ? null : speedTest,
                               tooltip: t.pages.proxies.speedTest.title,
-                              child: const Icon(Icons.speed_rounded, size: 26),
+                              child: const Icon(Icons.speed_rounded),
                             ),
                             const Gap(12),
                             FloatingActionButton(
@@ -719,7 +736,6 @@ class _FacetButton extends HookWidget {
     required this.options,
     required this.selected,
     required this.onChanged,
-    this.style,
     this.searchTerms,
   });
 
@@ -733,7 +749,6 @@ class _FacetButton extends HookWidget {
   final List<(String, String, int)> options;
   final Set<String> selected;
   final ValueChanged<Set<String>> onChanged;
-  final TextStyle? style;
 
   /// What a value is found by, typed in the field at the top of the values; no field when null.
   final String Function(String value)? searchTerms;
@@ -755,11 +770,7 @@ class _FacetButton extends HookWidget {
         avatar: selected.isEmpty ? Icon(icon, size: 16) : null,
         label: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(title, style: style),
-            const Gap(2),
-            const Icon(Icons.arrow_drop_down_rounded, size: 18),
-          ],
+          children: [Text(title), const Gap(2), const Icon(Icons.arrow_drop_down_rounded, size: 18)],
         ),
         selected: selected.isNotEmpty,
         showCheckmark: false,
@@ -802,7 +813,7 @@ class _FacetButton extends HookWidget {
                 '$count',
                 style: TextStyle(color: s.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),
               ),
-              child: Text(name, style: style),
+              child: Text(name),
             ),
       ],
     );
@@ -925,7 +936,6 @@ class _ChosenTray extends ConsumerWidget {
       < 1500 => dark ? Colors.orange : Colors.deepOrangeAccent,
       _ => dark ? Colors.redAccent : Colors.red,
     };
-    final emoji = PlatformUtils.isWindows ? FontFamily.emoji : null;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
@@ -990,7 +1000,6 @@ class _ChosenTray extends ConsumerWidget {
                                       proxy.tagDisplay.isEmpty ? tag : proxy.tagDisplay,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontFamily: emoji),
                                     ),
                                   ),
                                   if (answers) ...[

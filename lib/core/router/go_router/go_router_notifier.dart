@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/router/go_router/refresh_listenable.dart';
 import 'package:hiddify/core/router/go_router/routing_config_notifier.dart';
@@ -28,10 +29,22 @@ class GoRouterNotifer extends _$GoRouterNotifer {
       navigatorKey: rootNavKey,
       routingConfig: rConfig,
       refreshListenable: RefreshListenable(ref),
-      errorBuilder: (context, state) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => context.goNamed('home'));
-        return const Material();
-      },
+      errorBuilder: routeErrorBuilder(rConfig),
     );
   }
 }
+
+/// The page for a location no route matches: it sends the user home.
+///
+/// While [loadingConfig] is in place every location but `/home` is unknown (a deep link or a home widget link
+/// opening the app), and that config has no named routes. Nothing is done then: the page stays blank under the
+/// native splash, and go_router matches the location again when the real config replaces the loading one, so the
+/// link still reaches its page.
+GoRouterWidgetBuilder routeErrorBuilder(ValueListenable<RoutingConfig> config) => (context, state) {
+  if (!identical(config.value, loadingConfig)) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) context.go('/home');
+    });
+  }
+  return const Material();
+};

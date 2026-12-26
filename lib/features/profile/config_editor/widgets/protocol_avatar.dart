@@ -9,6 +9,7 @@ const _initials = {
   'wireguard_legacy': 'WG',
   'awg': 'AWG',
   'warp': 'W',
+  aetherType: 'AE',
   'masque': 'MQ',
   'masque-client': 'MQ',
   'shadowtls': 'ST',
@@ -21,6 +22,8 @@ const _initials = {
   'dnstt': 'DT',
   'openvpn-client': 'OV',
   'openconnect': 'OC',
+  'ikev2-client': 'IK',
+  'sstp-client': 'SP',
   'tailscale': 'TS',
 };
 

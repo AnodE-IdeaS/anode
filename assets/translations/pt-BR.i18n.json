@@ -212,7 +212,9 @@
         "cleared": "Limpos",
         "which": "Quais proxies",
         "shown": "Exibidos ($n)",
-        "chosen": "Escolhidos ($n)"
+        "chosen": "Escolhidos ($n)",
+        "parallel": "Proxies ao mesmo tempo",
+        "parallelNote": "Testar vários ao mesmo tempo é mais rápido, mas eles dividem sua internet e cada um mostra uma velocidade menor. Um de cada vez é o mais preciso."
       },
       "single": {
         "share": "Compartilhar",
@@ -267,6 +269,32 @@
           "footer": "Esta página só funciona enquanto “Adicionar perfil” está aberto na TV, e só na sua rede local."
         }
       },
+      "qrImage": {
+        "button": "QR na tela",
+        "found": {
+          "one": "$n código QR encontrado",
+          "other": "$n códigos QR encontrados"
+        },
+        "add": {
+          "one": "Adicionar $n perfil",
+          "other": "Adicionar $n perfis"
+        },
+        "noCode": "Nenhum código QR encontrado",
+        "unreadable": "Não foi possível ler a imagem",
+        "failed": "Não foi possível capturar a tela",
+        "permission": {
+          "title": "Permitir gravação de tela",
+          "message": "Ative o Hiddify em Ajustes do Sistema.",
+          "openSettings": "Abrir Ajustes"
+        }
+      },
+      "addFrom": {
+        "clipboardTip": "Um link, uma configuração ou uma imagem de código QR · $shortcut",
+        "fileTip": "Um arquivo de perfil ou uma imagem de código QR",
+        "screenTip": "Escolha um código QR na tela",
+        "clipboardEmpty": "Primeiro copie um link, uma configuração ou uma imagem de código QR",
+        "fileEmpty": "Nenhum perfil ou código QR neste arquivo"
+      },
       "update": "Atualizar perfil",
       "viewAllProfiles": "Ver todos os perfis",
       "activeProfileName": "Nome do perfil ativo: “${name}”",
@@ -285,22 +313,14 @@
         "copy": "Copiar",
         "shareFile": "Compartilhar",
         "saveFile": "Salvar",
-        "tooLargeToCopy": "Grande demais para a área de transferência: compartilhe ou salve como arquivo",
-        "toTv": {
-          "button": "Enviar para a TV",
-          "scanHint": "Na TV, abra o Hiddify e toque em + para adicionar um perfil, depois escaneie o código exibido. Os dois dispositivos devem estar no mesmo Wi-Fi.",
-          "sent": "Enviado. Pressione Importar na TV para adicioná-lo.",
-          "notTvCode": "Este não é um código de TV do Hiddify. Na TV, toque em + para adicionar um perfil e exibi-lo.",
-          "expired": "A TV não aceita mais links com este código. Abra novamente a tela de adicionar perfil na TV e escaneie o novo código.",
-          "busy": "A TV tem links demais na espera. Importe ou descarte-os na TV e tente novamente.",
-          "unreachable": "Não foi possível alcançar a TV. Verifique se o celular e a TV estão na mesma rede Wi-Fi."
-        }
+        "tooLargeToCopy": "Grande demais para a área de transferência: compartilhe ou salve como arquivo"
       },
       "msg": {
         "save": {
           "success": "Perfil salvo"
         },
         "invalidUrl": "URL inválida",
+        "skippedLinks": "Configurações que não puderam ser lidas: ${count}\n${reason}",
         "add": {
           "failure": "Falha ao adicionar perfil"
         },
@@ -346,6 +366,7 @@
       "lastUpdate": "Última atualização",
       "form": {
         "nameHint": "Nome do perfil",
+        "nameOptionalHint": "Opcional. Obtido da assinatura se ficar vazio",
         "emptyName": "O nome é obrigatório",
         "invalidUrl": "URL inválida",
         "urlHint": "URL de configuração completa",
@@ -359,6 +380,17 @@
         "adminPreferencePreferAdmin": "Sempre usar a permissão de administrador",
         "adminPreferencePreferNoAdmin": "Sempre continuar sem permissão de administrador",
         "adminPreferenceReset": "Perguntar sempre sobre a permissão de administrador"
+      },
+      "filter": {
+        "keepNames": "Somente nomes correspondentes",
+        "dropNames": "Remover nomes correspondentes",
+        "namesHint": "Um por linha: texto ou expressão regular",
+        "onlyThese": "Somente estes",
+        "removeThese": "Remover estes",
+        "noneLeft": "Se o filtro não deixar nenhum proxy, todos são usados.",
+        "noneLeftNow": "O filtro não deixa nenhum proxy, então todos são usados.",
+        "filteredOut": "Filtrado",
+        "filteredOutCount": "Filtrados: $count de $total. Eles continuam no perfil, mas não são usados."
       }
     },
     "logs": {
@@ -426,9 +458,9 @@
         },
         "enableAnalytics": "Ativar análise de dados",
         "enableAnalyticsMsg": "Envie dados de análise e relatórios de falhas do seu dispositivo para ajudar a melhorar o aplicativo",
-        "reduceAnimations": "Reduzir animações",
-        "reduceAnimationsMsg": "Mantém parada a luz ao redor do botão de conexão enquanto conectado, para economizar bateria",
         "dynamicNotification": "Exibir velocidade na notificação",
+        "externalControl": "Controle por outros apps",
+        "externalControlMsg": "Atalhos, o Tasker e outros apps podem conectar e desconectar a VPN. Se desativado, eles só abrem o Hiddify.",
         "hapticFeedback": "Feedback tátil",
         "alwaysOnVpn": "VPN sempre ativa",
         "actionAtClosing": "Ao fechar a janela",
@@ -625,9 +657,21 @@
         },
         "resolveDestination": "Resolver destino",
         "ipv6Route": "IPv6",
+        "combineNetworks": "Combinar conexões de internet",
+        "combineNetworksHint": "Usa Wi-Fi, dados móveis e Ethernet ao mesmo tempo para chegar aos seus proxies. Consome dados móveis mesmo no Wi-Fi.",
         "ipv6RouteHelpTitle": "Por que o IPv6 está desativado?",
         "ipv6RouteTurnOnTitle": "Ativar o IPv6?",
         "ipv6RouteTurnOn": "Ativar",
+        "defaultOutbound": "Outro tráfego",
+        "defaultOutboundHelp": "Para onde vai o tráfego quando nenhuma regra acima corresponde a ele.\n\nProxy o envia pelo seu servidor. Direto o envia sem o proxy, então só usa o proxy o tráfego que suas regras enviam a ele. Bloquear o recusa, então só se conecta o tráfego que suas regras enviam ao proxy ou direto.\n\nPara usar o proxy só em alguns apps, adicione uma regra com \"Saída se corresponder\" em Proxy e os nomes de processo dos apps, depois escolha Direto aqui. Os nomes continuam sendo consultados pelo seu servidor.",
+        "defaultOutboundModes": {
+          "proxy": "Proxy",
+          "direct": "Direto",
+          "block": "Bloquear",
+          "proxyDescription": "O tráfego que nenhuma regra pega passa pelo proxy",
+          "directDescription": "Só usa o proxy o tráfego que suas regras enviam a ele",
+          "blockDescription": "O tráfego que nenhuma regra pega é bloqueado"
+        },
         "ipv6RouteHelp": "A maioria dos proxies não tem IPv6 na saída.\n\nUma conexão que o proxy não consegue transportar falha logo depois de abrir, e os navegadores nunca tentam de novo por IPv4, então o Google e o YouTube não carregam.\n\nQuando ativado, cada proxy é verificado uma vez no teste de conexão. O IPv6 é usado só por um proxy que o suporta; todo o resto passa por IPv4, sem que você perceba.\n\nO IPv6 sempre passa por dentro da VPN, nunca por fora.",
         "ipv6Modes": {
           "ipv4Only": "Desativado (somente IPv4)",
@@ -641,6 +685,8 @@
       "dns": {
         "title": "DNS",
         "remoteDns": "DNS remoto",
+        "remoteDnsOnly": "Usar somente seu DNS remoto",
+        "remoteDnsOnlySubtitle": "Nenhum servidor DNS reserva é usado para os sites que passam pelo proxy. Se o seu parar de responder, eles não abrirão.",
         "remoteDnsDomainStrategy": "Estratégia de domínio de DNS remoto",
         "directDns": "Resolvedor de servidor de saída (direto)",
         "directDnsDomainStrategy": "Estratégia de domínio de saída",
@@ -676,6 +722,7 @@
           "system": "Sistema",
           "gvisor": "gVisor"
         },
+        "tunNotWithKillSwitch": "Sistema e Misto não funcionam com o kill switch",
         "mixedPort": "Porta do proxy (SOCKS5/4, HTTP)",
         "tproxyPort": "Porta de proxy transparente",
         "directPort": "Porta direta",
@@ -936,6 +983,8 @@
       "downloading": "Baixando…",
       "installing": "Iniciando o instalador…",
       "allowInstall": "Permita que o Hiddify instale apps nas configurações que abriram e tente de novo.",
+      "ready": "A atualização foi baixada e está pronta para instalar.",
+      "install": "Instalar",
       "failed": "Não foi possível instalar a atualização.",
       "openPage": "Abrir a página da versão",
       "tryAgain": "Tentar de novo"
@@ -1117,6 +1166,21 @@
       "notEncrypted": "Os logs não estão criptografados",
       "title": "O Hiddify fechou inesperadamente da última vez",
       "msg": "Envie um relatório para corrigirmos. Os logs vão junto.",
+      "closedByDeviceTitle": "Seu dispositivo fechou o Hiddify",
+      "closedByDeviceMsg": "A VPN parou, mas não foi uma falha do app. Para mantê-la ativa, desative a economia de bateria para o Hiddify e permita a inicialização automática, se o celular tiver essa opção.",
+      "closedByDeviceSteps": {
+        "msg": "A VPN também parou. Não foi uma falha do app. Para ajudar a mantê-la ativa:",
+        "recents": "Mantenha o app nos recentes",
+        "recentsMsg": "Não deslize o Hiddify para fechar, ou bloqueie-o ali.",
+        "battery": "Bateria",
+        "batteryMsg": "Deixe o Hiddify funcionar sem limites.",
+        "batteryButton": "Desativar otimização",
+        "autostart": "Inicialização automática",
+        "autostartMsg": "Permita, se o celular tiver essa opção.",
+        "appSettings": "Abrir configurações do app",
+        "sendReport": "Enviar um relatório",
+        "dontShowAgain": "Não mostrar novamente"
+      },
       "sendHiddify": "Enviar para o Hiddify",
       "sendHiddifyMsg": "O app envia o relatório sozinho",
       "sent": "Relatório enviado. Obrigado!",
@@ -1134,10 +1198,13 @@
         "prepareFailed": "Não foi possível preparar o relatório. Volte e tente de novo.",
         "uploading": "Enviando…",
         "save": "Salve o relatório",
-        "saveDesktopMsg": "Escolha onde guardá-lo",
-        "saveMobileMsg": "No menu, escolha Save to Files ou Downloads",
+        "saveMsg": "Escolha onde guardá-lo",
         "openBot": "Abra o bot de suporte e toque em Start",
         "openBotButton": "Abrir bot",
+        "sendToBot": "Envie o relatório ao bot",
+        "sendToBotMsg": "No menu, escolha Telegram e depois o bot",
+        "sendTelegram": "Enviar para o Telegram",
+        "download": "Baixar",
         "openMail": "Abra seu app de e-mail",
         "openMailMsg": "Uma nova mensagem para $address com o assunto já preenchido",
         "openMailButton": "Abrir e-mail",
@@ -1292,6 +1359,12 @@
     "errorDetails": "Detalhes do erro",
     "reconnect": "Reconectar",
     "reconnectMsg": "Reconectando para aplicar as alterações…",
+    "forwarding": {
+      "title": "O encaminhamento de IP do Windows bloqueia a VPN",
+      "message": "Ele está ativado em “${adapter}”. Ao desativá-lo, o hotspot móvel e o compartilhamento de internet nesse adaptador param. O Hiddify o ativa novamente quando você se desconecta.",
+      "turnOff": "Desativar",
+      "failed": "Não foi possível desativar o encaminhamento de IP. Desative o hotspot móvel nas Configurações do Windows e tente novamente."
+    },
     "health": {
       "title": "Verificação da conexão",
       "allGood": "Seu tráfego está passando",

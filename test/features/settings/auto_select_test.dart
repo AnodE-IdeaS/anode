@@ -56,6 +56,31 @@ void main() {
     expect(sent(container).containsKey('balancer-strategy'), isFalse);
   });
 
+  // #197: select by real speed test is off with no sizes by default; on, the core gets the sizes
+  // the user picked, in bytes, under its transfer-check setting.
+  test('the real speed test is off by default and sends the chosen sizes', () async {
+    final container = await containerWith({});
+    expect(sent(container)['transfer-check'], {'enable': false, 'upload-bytes': 0, 'download-bytes': 0});
+
+    await container.read(ConfigOptions.realSpeedTest.notifier).update(true);
+    await container.read(ConfigOptions.realSpeedTestUploadBytes.notifier).update(4 << 10);
+    await container.read(ConfigOptions.realSpeedTestDownloadBytes.notifier).update(128 << 10);
+    expect(sent(container)['transfer-check'], {'enable': true, 'upload-bytes': 4096, 'download-bytes': 131072});
+    expect(ConfigOptions.realSpeedTestSizes.first, 0);
+    expect(ConfigOptions.realSpeedTestSizes.last, 128 << 10);
+
+    // an exported options file is the JSON sent, and the import reads each setting by its path in
+    // it: the three are under transfer-check there (above), so their keys are those paths
+    expect(ConfigOptions.preferences['transfer-check.enable'], same(ConfigOptions.realSpeedTest));
+    expect(ConfigOptions.preferences['transfer-check.upload-bytes'], same(ConfigOptions.realSpeedTestUploadBytes));
+    expect(ConfigOptions.preferences['transfer-check.download-bytes'], same(ConfigOptions.realSpeedTestDownloadBytes));
+
+    // a size the page does not offer (an imported options file) is refused: the chosen one stays
+    await container.read(ConfigOptions.realSpeedTestDownloadBytes.notifier).updateRaw(512 << 20);
+    await container.read(ConfigOptions.realSpeedTestUploadBytes.notifier).updateRaw(-1);
+    expect(sent(container)['transfer-check'], {'enable': true, 'upload-bytes': 4096, 'download-bytes': 131072});
+  });
+
   test('gaming tests every minute until the user chooses an interval; reset goes back', () async {
     final container = await containerWith({});
     await container.read(ConfigOptions.defaultProxy.notifier).update(DefaultProxy.gaming);
@@ -65,6 +90,13 @@ void main() {
     await container.read(ConfigOptions.urlTestInterval.notifier).update(const Duration(minutes: 5));
     expect(sent(container)['url-test-interval'], 300, reason: "the user's choice wins");
 
+    await container.read(ConfigOptions.urlTestInterval.notifier).reset();
+    expect(sent(container)['url-test-interval'], 60);
+
+    // the value that equals the stored default is a choice too: it used to change nothing, so gaming
+    // kept testing every minute
+    await container.read(ConfigOptions.urlTestInterval.notifier).update(const Duration(minutes: 10));
+    expect(sent(container)['url-test-interval'], 600);
     await container.read(ConfigOptions.urlTestInterval.notifier).reset();
     expect(sent(container)['url-test-interval'], 60);
 

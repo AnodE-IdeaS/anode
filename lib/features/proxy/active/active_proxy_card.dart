@@ -18,6 +18,7 @@ import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
+import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart' show proxyFlagNotifierProvider;
 import 'package:hiddify/features/proxy/widget/proxy_type_label.dart';
 import 'package:hiddify/features/proxy/widget/upload_speed.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
@@ -207,7 +208,7 @@ class _StepRow extends StatelessWidget {
                 // room for the trailing widget's badge, clear of the card's rounded corner
                 const Gap(24),
               ] else ...[
-                if (end case final end?) ...[const Gap(8), end, const Gap(4)],
+                if (end case final end?) ...[const Gap(8), end, const Gap(12)],
                 Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const Gap(12),
               ],
@@ -286,7 +287,7 @@ class _SpeedChip extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final busy = server.uploadTesting || server.downloadTesting;
+    final busy = server.uploadTesting || server.uploadQueued || server.downloadTesting || server.downloadQueued;
     // a result shows only once this card saw its test run
     final shown = useState(false);
     final wasBusy = useRef(false);
@@ -305,9 +306,11 @@ class _SpeedChip extends HookConsumerWidget {
     return UploadSpeedChip(
       speed: fresh(server.uploadSpeed.toInt(), server.uploadSpeedCached),
       testing: server.uploadTesting,
+      queued: server.uploadQueued,
       onTest: notifier.uploadTest,
       downloadSpeed: fresh(server.downloadSpeed.toInt(), server.downloadSpeedCached),
       downloadTesting: server.downloadTesting,
+      downloadQueued: server.downloadQueued,
       onDownloadTest: notifier.downloadTest,
     );
   }
@@ -768,6 +771,7 @@ class _StrategyChip extends ConsumerWidget {
           for (final mode in DefaultProxy.values)
             AdaptiveMenuItem(
               title: mode.present(t),
+              subtitle: mode.describe(t),
               leadingIcon: Icon(mode == current ? Icons.check_rounded : null, size: 18),
               onTap: () => ref.read(mainOutboundsNotifierProvider.notifier).chooseAutoMode(mode),
             ),
@@ -849,7 +853,7 @@ class _Bone extends StatelessWidget {
 /// The flag of [info]'s IP: a placeholder until this run's IP arrives (a failed lookup is retried
 /// with the next ping), a faint square while [dim] (its step waits or failed). On arrival it pops in
 /// and sends out a ring.
-class _FlagSlot extends StatelessWidget {
+class _FlagSlot extends ConsumerWidget {
   const _FlagSlot(this.info, {required this.size, this.dim = false, this.radius = 8});
   final OutboundInfo? info;
   final double size;
@@ -858,9 +862,11 @@ class _FlagSlot extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = Theme.of(context).colorScheme;
     final info = this.info;
+    // whose country: the server's and the exit's, split when they differ, as the proxies page shows it
+    final mode = ref.watch(proxyFlagNotifierProvider);
     final inner = size - 8; // IPCountryFlag draws the flag 8 px smaller than its box
     return SizedBox.square(
       dimension: size,
@@ -885,12 +891,7 @@ class _FlagSlot extends StatelessWidget {
                     .animate()
                     .scaleXY(begin: 1, end: 1.7, duration: 700.ms, curve: Curves.easeOut)
                     .fadeOut(duration: 700.ms),
-                IPCountryFlag(
-                      countryCode: info.ipinfo.countryCode,
-                      organization: info.ipinfo.org,
-                      size: size,
-                      radius: radius,
-                    )
+                proxyCountryFlag(info.flagCountries(mode), size: size, radius: radius)
                     .animate()
                     .scaleXY(begin: .4, end: 1, duration: 500.ms, curve: Curves.easeOutBack)
                     .fadeIn(duration: 200.ms),

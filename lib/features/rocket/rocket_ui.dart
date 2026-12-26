@@ -20,6 +20,8 @@ abstract class Rocket {
 
   static Color divider(BuildContext context) => _dark(context) ? const Color(0xFF38383A) : const Color(0xFFD1D1D6);
 
+  static Color field(BuildContext context) => _dark(context) ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA);
+
   /// The colour of a ping: green when fast, orange when slow, red when it timed out.
   static Color ping(int ms) => ms <= 0
       ? bad
@@ -82,7 +84,7 @@ class RocketGroup extends StatelessWidget {
       rows.add(children[i]);
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -133,6 +135,7 @@ class RocketRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.chevron,
+    this.backgroundColor,
   });
 
   final String title;
@@ -144,6 +147,7 @@ class RocketRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final Color? backgroundColor;
 
   /// Shown when there is a tap and no trailing widget, unless false.
   final bool? chevron;
@@ -152,7 +156,7 @@ class RocketRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = Rocket.muted(context);
     final showChevron = chevron ?? (onTap != null && trailing == null);
-    return InkWell(
+    final row = InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
       child: ConstrainedBox(
@@ -171,7 +175,7 @@ class RocketRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5)),
                     if (subtitle != null)
                       Text(
                         subtitle!,
@@ -185,7 +189,7 @@ class RocketRow extends StatelessWidget {
               if (value != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
-                  child: Text(value!, style: TextStyle(color: muted, fontSize: 15)),
+                  child: Text(value!, style: TextStyle(color: muted, fontSize: 14.5)),
                 ),
               if (trailing != null) Padding(padding: const EdgeInsets.only(left: 8), child: trailing),
               if (showChevron) Icon(Icons.chevron_right_rounded, color: muted, size: 22),
@@ -194,6 +198,8 @@ class RocketRow extends StatelessWidget {
         ),
       ),
     );
+    if (backgroundColor == null) return row;
+    return ColoredBox(color: backgroundColor!, child: row);
   }
 }
 

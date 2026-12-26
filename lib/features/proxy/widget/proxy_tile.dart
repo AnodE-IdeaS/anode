@@ -18,10 +18,8 @@ import 'package:hiddify/features/proxy/widget/proxy_type_label.dart';
 import 'package:hiddify/features/proxy/widget/server_upgrade.dart';
 import 'package:hiddify/features/proxy/widget/upload_speed.dart';
 import 'package:hiddify/gen/assets.gen.dart';
-import 'package:hiddify/gen/fonts.gen.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
-import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,6 +60,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
     final style = ref.watch(proxyPingStyleNotifierProvider);
+    final flagMode = ref.watch(proxyFlagNotifierProvider);
     final state = proxy.rowState;
     // pops play when a value arrives in this row, not when the row is first built or scrolled in
     final previousState = usePrevious(state);
@@ -77,10 +76,17 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
         proxy.uploadSpeed < 0 &&
         proxy.downloadSpeed < 0 &&
         !proxy.uploadTesting &&
-        !proxy.downloadTesting;
+        !proxy.uploadQueued &&
+        !proxy.downloadTesting &&
+        !proxy.downloadQueued;
     final uploaded =
         !allFailed &&
-        (proxy.uploadTesting || proxy.uploadSpeed != 0 || proxy.downloadTesting || proxy.downloadSpeed != 0);
+        (proxy.uploadTesting ||
+            proxy.uploadQueued ||
+            proxy.uploadSpeed != 0 ||
+            proxy.downloadTesting ||
+            proxy.downloadQueued ||
+            proxy.downloadSpeed != 0);
     // the user asked to keep this proxy loaded whatever its ping: the flag wears a pin
     final pinned = ref.watch(
       activeProfileProvider.select((profile) {
@@ -107,10 +113,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       title: Text(
         proxy.displayName(t),
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontFamily: PlatformUtils.isWindows ? FontFamily.emoji : null,
-          color: faded ? theme.colorScheme.onSurface.withValues(alpha: _fadedAlpha) : null,
-        ),
+        style: TextStyle(color: faded ? theme.colorScheme.onSurface.withValues(alpha: _fadedAlpha) : null),
       ),
       leading: Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
@@ -121,6 +124,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
               opacity: faded ? _fadedAlpha : 1,
               child: _FlagSlot(
                 proxy,
+                mode: flagMode,
                 reconnectingBadge: state == ProxyRowState.reconnecting && style == ProxyPingStyle.number,
                 popIn: !quiet && previousHasIp == false,
               ),
@@ -139,9 +143,15 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       subtitle: Row(
         children: [
           // a proxy anyone on the way can read: the mark comes first, and a tap on it says why
+          // a config the core could not read: its type says why, the mark makes it easy to spot in a long list
+          if (proxy.isInvalid) _InvalidBadge(faded: faded),
           if (proxy.isNotSecure) InsecureProxyBadge(proxy, faded: faded),
           // its server needs an upgrade before a compatibility path it takes is removed
           if (proxy.needsServerUpgrade) ServerUpgradeBadge(proxy, faded: faded),
+          // the user picked it before: in a long list, the servers already tried
+          // (a time past what a DateTime holds, from a damaged marks file, would throw in build)
+          if (proxy.lastUse > 0 && proxy.lastUse <= _maxDateTimeMs)
+            _UsedBeforeBadge(lastUse: proxy.lastUse.toInt(), faded: faded),
           Flexible(
             child: ProxyTypeLabel(
               proxy.typeWithoutStatus,
@@ -168,7 +178,8 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                 borderRadius: BorderRadius.circular(8),
                 // a tap tests this proxy's ping, a long press its upload speed
                 onTap: testable ? () => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxy.tag) : null,
-                onLongPress: testable
+                // one queued or measured now is not asked for again
+                onLongPress: testable && !proxy.uploadTesting && !proxy.uploadQueued
                     ? () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag)
                     : null,
                 child: Padding(
@@ -187,10 +198,12 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                   child: UploadSpeedChip(
                     speed: proxy.uploadSpeed.toInt(),
                     testing: proxy.uploadTesting,
+                    queued: proxy.uploadQueued,
                     cached: proxy.uploadSpeedCached,
                     onTest: () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag),
                     downloadSpeed: proxy.downloadSpeed.toInt(),
                     downloadTesting: proxy.downloadTesting,
+                    downloadQueued: proxy.downloadQueued,
                     downloadCached: proxy.downloadSpeedCached,
                     onDownloadTest: () => ref.read(proxiesOverviewNotifierProvider.notifier).downloadTest(proxy.tag),
                     dense: true,
@@ -420,6 +433,61 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// The latest time a DateTime holds, in Unix milliseconds.
+const _maxDateTimeMs = 8640000000000000;
+
+/// The mark of a proxy the user picked before; its tooltip says when, the last time (the core
+/// keeps it, OutboundInfo.last_use).
+class _UsedBeforeBadge extends ConsumerWidget {
+  const _UsedBeforeBadge({required this.lastUse, required this.faded});
+
+  /// When the user last picked it, Unix milliseconds.
+  final int lastUse;
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final color = Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: faded ? _fadedAlpha : 1);
+    final at = DateTime.fromMillisecondsSinceEpoch(lastUse);
+    final local = MaterialLocalizations.of(context);
+    // 14:05 on a device set to the 24-hour clock, which formatTimeOfDay alone does not follow
+    final time = local.formatTimeOfDay(
+      TimeOfDay.fromDateTime(at),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final when = '${local.formatShortDate(at)} $time';
+    return Tooltip(
+      message: '${t.pages.proxies.usedBefore} · $when',
+      // the tooltip is also what a screen reader says
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 6, top: 2, bottom: 2),
+        child: Icon(Icons.history_rounded, size: 14, color: color),
+      ),
+    );
+  }
+}
+
+/// The mark of a config the core could not read ([OutboundInfoCard.isInvalid]); the type beside it says why.
+class _InvalidBadge extends ConsumerWidget {
+  const _InvalidBadge({required this.faded});
+
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final color = Theme.of(context).colorScheme.error.withValues(alpha: faded ? _fadedAlpha : 1);
+    return Tooltip(
+      message: t.pages.proxies.invalidConfig,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 6, top: 2, bottom: 2),
+        child: Icon(Icons.error_outline_rounded, size: 14, color: color),
+      ),
+    );
+  }
+}
+
 /// The pin of a proxy the user keeps loaded whatever its ping: a filled circle in the primary color,
 /// ringed in the surface color so it stands off any flag.
 class _PinBadge extends StatelessWidget {
@@ -558,9 +626,12 @@ class _WaitingShimmer extends StatelessWidget {
 /// The flag of [proxy]'s IP. This run's IP: the flag, popping in on arrival. Only the last run's
 /// IP: that flag, faded and shimmering. No IP while waiting: a shimmering placeholder; after a failure:
 /// the plain empty square. With [reconnectingBadge] the flag fades and wears the spinning sync.
+/// [mode] says whose country the flag is: the server's, the exit's, or both, split along the
+/// diagonal when they differ ([OutboundInfoFlag.flagCountries]).
 class _FlagSlot extends StatelessWidget {
-  const _FlagSlot(this.proxy, {required this.reconnectingBadge, required this.popIn});
+  const _FlagSlot(this.proxy, {required this.mode, required this.reconnectingBadge, required this.popIn});
   final OutboundInfo proxy;
+  final ProxyFlag mode;
   final bool reconnectingBadge;
 
   /// This run's IP just arrived: the flag pops in with a ring.
@@ -572,8 +643,9 @@ class _FlagSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    final ip = proxy.ipinfo;
-    final flag = IPCountryFlag(countryCode: ip.countryCode, organization: ip.org, size: size);
+    final shown = proxy.flagCountries(mode);
+    final ip = shown.main;
+    final flag = proxyCountryFlag(shown, size: size);
     final state = proxy.rowState;
     final gaveUp = state == ProxyRowState.pingFailed || state == ProxyRowState.failed;
     // the shimmer says a result is on its way: only while the row is still being tested. A row

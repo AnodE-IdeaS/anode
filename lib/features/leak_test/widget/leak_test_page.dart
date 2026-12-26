@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/services.dart';
@@ -10,7 +9,6 @@ import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
-import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
@@ -26,6 +24,7 @@ import 'package:hiddify/features/proxy/service_check/service_check_view.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
+import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,9 +69,10 @@ class LeakTestPage extends HookConsumerWidget {
     final notifier = ref.read(leakTestNotifierProvider.notifier);
     final torrent = ref.watch(torrentLeakNotifierProvider);
     // the torrent check counts once a client announced, and only while the run is done
-    final verdict = torrent.peers.isEmpty || state.verdict == LeakVerdict.pending
-        ? state.verdict
-        : LeakVerdict.worst([state.verdict, torrent.verdict]);
+    final torrentCounts = torrent.peers.isNotEmpty && state.verdict != LeakVerdict.pending;
+    final verdict = torrentCounts ? LeakVerdict.worst([state.verdict, torrent.verdict]) : state.verdict;
+    // the same without the routing settings: what the measurements and the torrent client found
+    final found = torrentCounts ? LeakVerdict.worst([state.measured, torrent.verdict]) : state.measured;
 
     // runs as the page opens connected, and again each time the connection comes up; a result of an
     // earlier connection says nothing of this one
@@ -82,7 +82,6 @@ class LeakTestPage extends HookConsumerWidget {
     }, [connected]);
 
     final report = connected ? state.report : null;
-    final animate = !ref.watch(Preferences.reduceAnimations);
 
     return Scaffold(
       appBar: AppBar(
@@ -104,7 +103,21 @@ class LeakTestPage extends HookConsumerWidget {
           child: ListView(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 32),
             children: [
-              _Hero(state: state, verdict: verdict, status: status, animate: animate),
+              _Hero(state: state, verdict: verdict, found: found, status: status),
+              // with the VPN off, what the network itself lets through: why a connection may fail
+              if (status?.isDisconnected ?? true) ...[
+                const Gap(16),
+                Card.filled(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const Icon(Icons.network_check_rounded),
+                    title: Text(t.pages.networkCheck.entry),
+                    subtitle: Text(t.pages.networkCheck.intro, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.goNamed('networkCheck'),
+                  ),
+                ),
+              ],
               if (report != null) ...[
                 const Gap(16),
                 ..._staggered([
@@ -112,12 +125,13 @@ class LeakTestPage extends HookConsumerWidget {
                   _IpVersionsCard(report: report),
                   _DnsCard(report: report),
                   _WebRtcCard(report: report),
+                  _RoutingCard(report: report),
                   const _ServicesCard(),
                   _MoreCard(report: report),
                   const _BrowserCard(),
                   // it waits on the user's torrent client: last, out of the way of the rest
                   _TorrentCard(state: torrent),
-                ], animate: animate),
+                ]),
                 const Gap(20),
                 _PrivacyNote(text: lt.privacy),
               ],
@@ -129,29 +143,34 @@ class LeakTestPage extends HookConsumerWidget {
   }
 
   /// The cards one after another, each a moment after the one before, with gaps between.
-  static List<Widget> _staggered(List<Widget> cards, {required bool animate}) => [
+  static List<Widget> _staggered(List<Widget> cards) => [
     for (final (i, card) in cards.indexed) ...[
       if (i > 0) const Gap(12),
-      if (animate)
-        card
-            .animate(delay: (70 * i).ms)
-            .fadeIn(duration: 260.ms)
-            .slideY(begin: .08, end: 0, duration: 260.ms, curve: Curves.easeOutCubic)
-      else
-        card,
+      card
+          .animate(delay: (70 * i).ms)
+          .fadeIn(duration: 260.ms)
+          .slideY(begin: .08, end: 0, duration: 260.ms, curve: Curves.easeOutCubic),
     ],
   ];
 }
 
 /// The page's head: the shield, the verdict in one line and one sentence, and what to do next.
 class _Hero extends ConsumerWidget {
-  const _Hero({required this.state, required this.verdict, required this.status, required this.animate});
+  const _Hero({
+    required this.state,
+    required this.verdict,
+    required this.found,
+    required this.status,
+  });
   final LeakTestState state;
 
   /// The run's verdict, with the torrent check's once it has one.
   final LeakVerdict verdict;
+
+  /// [verdict] without the routing settings: the measurements, and the torrent check once it has a
+  /// verdict.
+  final LeakVerdict found;
   final ConnectionStatus? status;
-  final bool animate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -163,13 +182,18 @@ class _Hero extends ConsumerWidget {
 
     final verdict = connected ? this.verdict : (waiting ? LeakVerdict.pending : LeakVerdict.unknown);
     final color = connected || waiting ? leakColor(context, verdict) : theme.colorScheme.outline;
-    final needsLocalProxy = connected && state.needsLocalProxy;
+    final noTestPort = connected && state.noTestPort;
+    // the routing settings alone make the run unsure, not a measurement or the torrent client
+    final routingOnly = (state.report?.routing.any ?? false) && found != LeakVerdict.unsure;
     final (title, message) = switch (verdict) {
       _ when waiting => (h.waiting, h.disconnectedMsg),
-      _ when needsLocalProxy => (h.localProxy, h.localProxyMsg),
+      _ when noTestPort => (h.noTestPort, h.noTestPortMsg),
       _ when !connected => (h.disconnected, h.disconnectedMsg),
       LeakVerdict.pending => (h.running, h.progress(done: state.done, total: LeakTestState.total)),
       LeakVerdict.safe => (h.safe, h.safeMsg),
+      // the measurements are clean: only the routing settings send some sites around the proxy
+      LeakVerdict.unsure when routingOnly && found == LeakVerdict.safe => (h.routing, h.routingMsg),
+      LeakVerdict.unsure when routingOnly && found == LeakVerdict.unknown => (h.unknown, h.unknownMsg),
       LeakVerdict.unsure => (h.unsure, h.unsureMsg),
       LeakVerdict.leak => (h.leak, h.leakMsg),
       LeakVerdict.unknown => (h.unknown, h.unknownMsg),
@@ -189,7 +213,7 @@ class _Hero extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
         child: Column(
           children: [
-            LeakShield(verdict: connected || waiting ? verdict : LeakVerdict.unknown, color: color, animate: animate),
+            LeakShield(verdict: connected || waiting ? verdict : LeakVerdict.unknown, color: color),
             const Gap(12),
             _Fade(
               child: Text(
@@ -211,12 +235,6 @@ class _Hero extends ConsumerWidget {
             const Gap(16),
             if (connected && state.running)
               _Progress(done: state.done, total: LeakTestState.total, color: color)
-            else if (needsLocalProxy)
-              FilledButton.icon(
-                onPressed: ref.read(leakTestNotifierProvider.notifier).openLocalProxy,
-                icon: const Icon(Icons.lock_open_rounded, size: 18),
-                label: Text(h.allowLocalProxy),
-              )
             else if (connected)
               FilledButton.tonalIcon(
                 onPressed: () => _runAgain(ref),
@@ -316,7 +334,7 @@ class _IdentityCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final exit = report.exit.firstOrNull;
     final color = leakColor(context, verdict);
-    final mobile = Platform.isAndroid || Platform.isIOS;
+    final mobile = PlatformUtils.isAndroid || PlatformUtils.isIOS;
 
     return _Panel(
       child: Column(
@@ -1126,6 +1144,55 @@ class _IpVersionsCard extends ConsumerWidget {
                 if (families.fallback != null) '${v.fallback}: ${families.fallback}',
               ].join('  ·  '),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The routing settings: the region bypass and the user's own rules to direct send some sites
+/// around the proxy, where they see the user's own address. Read from the settings, not measured.
+class _RoutingCard extends ConsumerWidget {
+  const _RoutingCard({required this.report});
+  final LeakTestReport report;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final r = t.pages.leakTest.routing;
+    final theme = Theme.of(context);
+    final routing = report.routing;
+    final verdict = routing.verdict;
+    final color = leakColor(context, verdict);
+    final region = routing.region?.presentName(t);
+    final settings = _Actions.open(
+      context,
+      route: 'routingOptions',
+      label: t.pages.leakTest.action.routingSettings,
+      icon: Icons.route_rounded,
+    );
+
+    return _CheckCard(
+      icon: Icons.alt_route_rounded,
+      title: r.title,
+      verdict: verdict,
+      summary: switch ((region, routing.rules.isNotEmpty)) {
+        (null, false) => r.safe,
+        (final region?, false) => r.region(region: region),
+        (null, true) => r.rules,
+        (final region?, true) => r.both(region: region),
+      },
+      about: r.about,
+      children: [
+        if (region != null) _Fix(text: r.regionTip(region: region), color: color, actions: [settings]),
+        if (routing.rules.isNotEmpty) ...[
+          _Fix(text: r.rulesTip, color: color, actions: [if (region == null) settings]),
+          _SubHeading(r.yourRules),
+          for (final name in routing.rules)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(name, style: theme.textTheme.bodyMedium),
             ),
         ],
       ],

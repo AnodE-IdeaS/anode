@@ -285,22 +285,14 @@
         "copy": "Göçür",
         "shareFile": "Paýlaş",
         "saveFile": "Sakla",
-        "tooLargeToCopy": "Bufere sygmaýar: ony faýl hökmünde paýlaşyň ýa-da saklaň",
-        "toTv": {
-          "button": "Telewizora ibermek",
-          "scanHint": "Telewizorda Hiddify-ny açyň we profil goşmak üçin + düwmesine basyň, soňra görkezilen kody skanerläň. Iki enjam hem bir Wi-Fi ulgamynda bolmaly.",
-          "sent": "Iberildi. Goşmak üçin telewizorda Import etmek düwmesine basyň.",
-          "notTvCode": "Bu Hiddify telewizor kody däl. Ony görkezmek üçin telewizorda profil goşmak üçin + düwmesine basyň.",
-          "expired": "Telewizor bu kod bilen indi baglanyşyk kabul etmeýär. Telewizorda profil goşmak ekranyny gaýtadan açyň we täze kody skanerläň.",
-          "busy": "Telewizorda garaşýan baglanyşyk gaty köp. Telewizorda olary import ediň ýa-da taşlaň, soňra gaýtadan synanyşyň.",
-          "unreachable": "Telewizora ýetip bolmady. Telefonyň we telewizoryň bir Wi-Fi ulgamynda bolandygyna göz ýetiriň."
-        }
+        "tooLargeToCopy": "Bufere sygmaýar: ony faýl hökmünde paýlaşyň ýa-da saklaň"
       },
       "msg": {
         "save": {
           "success": "Profil saklandy"
         },
         "invalidUrl": "Nädogry URL",
+        "skippedLinks": "Okalyp bilinmedik konfigurasiýalar: ${count}\n${reason}",
         "add": {
           "failure": "Profil goşmak şowsuz boldy"
         },
@@ -426,8 +418,6 @@
         },
         "enableAnalytics": "Analitikany işjeňleşdir",
         "enableAnalyticsMsg": "Programmany gowulandyrmaga kömek etmek üçin enjamyňyzdan analitika we çökme hasabatlaryny iber",
-        "reduceAnimations": "Animasiýalary azalt",
-        "reduceAnimationsMsg": "Batareýany tygşytlamak üçin birikdirilen wagty baglanmak düwmesiniň töweregindäki ýagtylygy hereketsiz saklaň",
         "dynamicNotification": "Tizligi bildirişde görkez",
         "hapticFeedback": "Titreme jogaby",
         "alwaysOnVpn": "Hemişe açyk VPN",
@@ -936,6 +926,8 @@
       "downloading": "Ýüklenýär…",
       "installing": "Gurnaýjy başlanýar…",
       "allowInstall": "Açylan sazlamalarda Hiddify-a programma gurmaga rugsat beriň, soňra gaýtadan synanyşyň.",
+      "ready": "Täzelenme ýüklendi we gurmaga taýýar.",
+      "install": "Gurnamak",
       "failed": "Täzelenmäni gurup bolmady.",
       "openPage": "Çykaryş sahypasyny aç",
       "tryAgain": "Gaýtadan synanyş"
@@ -1134,10 +1126,13 @@
         "prepareFailed": "Hasabaty taýýarlamak başartmady. Yza dolanyp, täzeden synap görüň.",
         "uploading": "Ýüklenýär…",
         "save": "Hasabaty ýazdyryp saklaň",
-        "saveDesktopMsg": "Nirede saklajakdygyňyzy saýlaň",
-        "saveMobileMsg": "Menýuda Save to Files ýa-da Downloads saýlaň",
+        "saveMsg": "Nirede saklajakdygyňyzy saýlaň",
         "openBot": "Goldaw botuny açyp, Start düwmesine basyň",
         "openBotButton": "Boty aç",
+        "sendToBot": "Hasabaty bota iberiň",
+        "sendToBotMsg": "Menýuda Telegram-y, soňra boty saýlaň",
+        "sendTelegram": "Telegram-a iber",
+        "download": "Ýükläp al",
         "openMail": "E-poçta programmaňyzy açyň",
         "openMailMsg": "Temasy doldurylan $address salgysyna täze hat",
         "openMailButton": "E-poçtany aç",
@@ -1292,6 +1287,12 @@
     "errorDetails": "Säwligiň jikme-jiklikleri",
     "reconnect": "Gaýtadan baglan",
     "reconnectMsg": "Üýtgeşmeleri ulanmak üçin gaýtadan baglanylýar…",
+    "forwarding": {
+      "title": "Windows-daky IP gönükdirme VPN-i petikleýär",
+      "message": "Ol “${adapter}” üçin açyk. Öçürseňiz, ondaky mobil hotspot we internet paýlaşmak togtaýar. Baglanyşygy keseniňizde Hiddify ony gaýtadan açýar.",
+      "turnOff": "Öçür",
+      "failed": "IP gönükdirmäni öçürip bolmady. Windows sazlamalarynda mobil hotspoty öçüriň we gaýtadan synanyşyň."
+    },
     "health": {
       "title": "Baglanyşyk barlagy",
       "allGood": "Trafigiňiz geçýär",

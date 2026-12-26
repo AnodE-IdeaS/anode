@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 
@@ -42,6 +43,37 @@ String _sanitizedTag(String tag) => tag.replaceFirst(RegExp(r"\§[^]*"), "").tri
 // Names the core gives its own groups (hiddify-core v2/config).
 const lowestGroupTag = 'lowest';
 const balanceGroupTag = 'balance';
+
+/// Whether [tag] is the group the core made for a routing rule's proxy filter, or one of its auto
+/// groups: the core marks them after their name, "<filter> §rule-1§" (hiddify-core route_rules.go).
+/// Its shown name is the filter, and its auto groups show as lowest and balance.
+bool isRuleGroupTag(String tag) => tag.contains('§rule-');
+
+/// Whether [tag] is the group of a chain hop that takes its proxies from another profile (hiddify-core
+/// chain_profile.go): "🔒 Extra Security · Profile §hide§" or "🔓 Unblocker · Profile §hide§". The
+/// user picks in it as in a rule's group: one of its proxies, or its auto group.
+bool isChainProfileGroupTag(String tag) {
+  final name = groupTagName(tag);
+  return name == '🔒 Extra Security · Profile' || name == '🔓 Unblocker · Profile';
+}
+
+/// The hop of a proxy that a chain hop took from another profile, and the proxy's own tag in that
+/// profile: the core names it after its tag there, with the hop after a §, "name § 🔓 Unblocker ·
+/// Profile" (hiddify-core chain.go ChainProfileMemberTag). Null for any other tag, the main
+/// profile's proxies among them.
+({ChainType hop, String tag})? chainProfileMemberOf(String tag) {
+  const hidden = ' §hide§';
+  final name = tag.endsWith(hidden) ? tag.substring(0, tag.length - hidden.length) : tag;
+  for (final (hop, suffix) in const [
+    (ChainType.unblocker, ' § 🔓 Unblocker · Profile'),
+    (ChainType.extraSecurity, ' § 🔒 Extra Security · Profile'),
+  ]) {
+    if (name.endsWith(suffix) && name.length > suffix.length) {
+      return (hop: hop, tag: name.substring(0, name.length - suffix.length));
+    }
+  }
+  return null;
+}
 
 /// The name the app shows for a group: the core's own groups are tags in the config, shown by
 /// their name in the app's language: lowest as the fastest goal of auto select, balance, which
@@ -251,3 +283,63 @@ final _statusMark = RegExp(r'\s+(⏳|⌛|🔍|❌|🔑)\s.*$');
 /// ping got no answer; [failed] is the core's FAILED, the proxy gave up; [resting] is one keep top
 /// left at rest: not loaded and not tested until it is selected, tested or kept loaded.
 enum ProxyRowState { ready, untested, pingFailed, connecting, registering, searching, reconnecting, failed, resting }
+
+/// What the flag of a proxy shows: where its server is (the address it connects to), where it
+/// exits (the address the internet sees), or both. A relay or a tunnel through a CDN has two
+/// countries, and its name usually names the server's (#2837).
+enum ProxyFlag {
+  /// The exit's country, the flag the internet sees, with the server's in a bubble over it when
+  /// they differ: "out in Germany, in through Iran". The default.
+  bubble,
+
+  /// The server's country and the exit's, the flag split along its diagonal when they differ.
+  both,
+  server,
+  exit;
+
+  String present(TranslationsEn t) => switch (this) {
+    ProxyFlag.bubble => t.pages.proxies.flag.bubble,
+    ProxyFlag.both => t.pages.proxies.flag.both,
+    ProxyFlag.server => t.pages.proxies.flag.server,
+    ProxyFlag.exit => t.pages.proxies.flag.exit,
+  };
+}
+
+/// How a flag with two countries draws the server's: in a bubble over the exit's flag, or as the
+/// top half of a flag split along its diagonal.
+enum ProxyFlagLook { bubble, split }
+
+/// The countries a proxy's flag shows: [main] alone, or [main], the exit, with [server] drawn as
+/// [look] says: in a bubble over it, or in the top corner of a flag split along the diagonal.
+typedef ProxyFlagCountries = ({IpInfo main, IpInfo? server, ProxyFlagLook look});
+
+extension OutboundInfoFlag on OutboundInfo {
+  /// Where its server is, once the core has looked it up; [ipinfo] is where it exits. A group
+  /// carries its chosen member's. Null for a proxy without a single server, or one not looked up yet.
+  IpInfo? get serverInfo => hasServerIpinfo() && serverIpinfo.countryCode.isNotEmpty ? serverIpinfo : null;
+
+  /// What its flag shows for [mode]. Both countries only when they differ: the same country on
+  /// both sides is one flag. When the server is not known yet the exit stands for both.
+  ProxyFlagCountries flagCountries(ProxyFlag mode) {
+    final server = serverInfo;
+    final look = mode == ProxyFlag.both ? ProxyFlagLook.split : ProxyFlagLook.bubble;
+    return switch (mode) {
+      ProxyFlag.exit => (main: ipinfo, server: null, look: look),
+      ProxyFlag.server when server != null => (main: server, server: null, look: look),
+      ProxyFlag.server => (main: ipinfo, server: null, look: look),
+      ProxyFlag.both || ProxyFlag.bubble
+          when server != null &&
+              ipinfo.countryCode.isNotEmpty &&
+              server.countryCode.toUpperCase() != ipinfo.countryCode.toUpperCase() =>
+        (main: ipinfo, server: server, look: look),
+      ProxyFlag.both || ProxyFlag.bubble => (
+        main: ipinfo.countryCode.isEmpty && server != null ? server : ipinfo,
+        server: null,
+        look: look,
+      ),
+    };
+  }
+}
+
+/// The name a group's tag shows, without the core's marks after it ("§rule-1§", "§hide§").
+String groupTagName(String tag) => _sanitizedTag(tag);

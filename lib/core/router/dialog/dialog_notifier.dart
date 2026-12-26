@@ -1,4 +1,5 @@
 import 'package:hiddify/core/preferences/actions_at_closing.dart';
+import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/widgets/action_at_closing_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/admin_bg_service_dialogs.dart';
 import 'package:hiddify/core/router/dialog/widgets/chain_license_dialog.dart';
@@ -36,8 +37,11 @@ import 'package:hiddify/features/profile/widget/download_failure_dialog.dart';
 import 'package:hiddify/features/profile/widget/invalid_profile_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_tags_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
-import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
+import 'package:hiddify/features/proxy/keep_top/keep_top_dialog.dart';
 import 'package:hiddify/features/proxy/widget/upload_test_dialog.dart';
+import 'package:hiddify/features/qr_image/widget/qr_codes_dialog.dart';
+import 'package:hiddify/features/route_rules/notifier/rule_proxies_provider.dart';
+import 'package:hiddify/features/route_rules/widget/rule_proxies_dialog.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
@@ -72,6 +76,9 @@ class DialogNotifier extends _$DialogNotifier {
     return await _show<String?>(QrCodeScannerDialog(hint: hint));
   }
 
+  /// Several QR codes read from one image: the ones the user picks to add, or null.
+  Future<List<String>?> showQrCodes(List<String> codes) => _show<List<String>>(QrCodesDialog(codes: codes));
+
   Future<void> showCrashReport() async {
     return await _show<void>(const CrashReportDialog());
   }
@@ -89,12 +96,15 @@ class DialogNotifier extends _$DialogNotifier {
     return await _show<List<String>?>(RemoveInactiveProfilesDialog(inactive));
   }
 
-  Future<bool> showWarpLicense() async {
-    return await _show<bool?>(const ChainLicenseDialog(mode: ChainMode.warp)) ?? false;
-  }
-
-  Future<bool> showPsiphonLicense() async {
-    return await _show<bool?>(const ChainLicenseDialog(mode: ChainMode.psiphon)) ?? false;
+  /// Whether the user agreed to the terms of [mode]'s provider (WARP, Psiphon): asked here, with
+  /// that provider's own dialog, the first time; remembered once agreed. True for a mode with no
+  /// terms. A decline is not remembered, so the next choice of the mode asks again.
+  Future<bool> askChainConsent(ChainMode mode) async {
+    final consent = Preferences.chainConsent(mode);
+    if (consent == null || ref.read(consent)) return true;
+    final agreed = await _show<bool?>(ChainLicenseDialog(mode: mode)) ?? false;
+    if (agreed) await ref.read(consent.notifier).update(true);
+    return agreed;
   }
 
   /// One proxy's configuration, [loadConfig], to copy, share, save or scan.
@@ -211,23 +221,27 @@ class DialogNotifier extends _$DialogNotifier {
     return await _show<bool?>(UnknownDomainsWarningDialog(url: url)) ?? false;
   }
 
-  /// How many of a profile's [count] proxies run, the fastest, starting at [keep], and whether a
-  /// quick test picks them, starting at [quick]: -1 for all of them, null when dismissed.
-  Future<KeepTopChoice?> showKeepTop({
-    required int count,
-    required int keep,
-    bool quick = true,
-    List<String> countries = const [],
-    List<(String, int)> available = const [],
+  /// Which of [profile]'s [proxies] run, all of it in one dialog ([KeepTopDialog]): its override with
+  /// the choices, not saved yet; null when dismissed.
+  Future<UserOverride?> showKeepTop({
+    required ProfileEntity profile,
+    required List<ProfileProxy> proxies,
+    List<(String, int)> regions = const [],
+    int? currentPing,
   }) async {
-    return await _show<KeepTopChoice?>(
-      KeepTopDialog(count: count, keep: keep, quick: quick, countries: countries, available: available),
+    return await _show<UserOverride?>(
+      KeepTopDialog(profile: profile, proxies: proxies, regions: regions, currentPing: currentPing),
     );
   }
 
   /// Which of [profile]'s [proxies] run, by their tags; null when dismissed.
   Future<List<String>?> showKeepTags({required ProfileEntity profile, required List<ProfileProxy> proxies}) async {
     return await _show<List<String>?>(KeepTagsDialog(profile: profile, proxies: proxies));
+  }
+
+  /// The ones of [proxies] a routing rule names, by their names; null when dismissed.
+  Future<List<String>?> showRuleProxies({required List<RuleProxy> proxies, required Iterable<String> selected}) async {
+    return await _show<List<String>?>(RuleProxiesDialog(proxies: proxies, selected: selected));
   }
 
   /// How a speed test of the proxy list runs, saved; true once saved. With [start], its button
@@ -245,8 +259,7 @@ class DialogNotifier extends _$DialogNotifier {
   /// Whether the user wants a deep search on [name], whose search for a way through gave up, or,
   /// with [region] (the Psiphon country chosen), any country instead.
   Future<DeepSearchChoice> showDeepSearch({required String name, String? region}) async {
-    return await _show<DeepSearchChoice?>(DeepSearchDialog(name: name, region: region)) ??
-        DeepSearchChoice.notNow;
+    return await _show<DeepSearchChoice?>(DeepSearchDialog(name: name, region: region)) ?? DeepSearchChoice.notNow;
   }
 
   Future<void> showProxyInfo({required OutboundInfo outboundInfo}) async {
@@ -375,8 +388,14 @@ class DialogNotifier extends _$DialogNotifier {
   }
 
   /// Mode B: VPN needs elevated admin_bgservice.
-  Future<VpnAdminBgDialogResult> showVpnAdminBgService({bool waiting = false}) async {
-    return await _show<VpnAdminBgDialogResult?>(VpnAdminBgServiceDialog(waiting: waiting)) ??
+  Future<VpnAdminBgDialogResult> showVpnAdminBgService({
+    bool waiting = false,
+    bool systemProxy = true,
+    bool router = false,
+  }) async {
+    return await _show<VpnAdminBgDialogResult?>(
+          VpnAdminBgServiceDialog(waiting: waiting, systemProxy: systemProxy, router: router),
+        ) ??
         VpnAdminBgDialogResult.cancel;
   }
 

@@ -15,6 +15,7 @@ import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
+import 'package:hiddify/features/proxy/data/single_proxy_config.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
 import 'package:hiddify/features/rocket/rocket_providers.dart';
 import 'package:hiddify/features/rocket/rocket_server_parser.dart';
@@ -26,39 +27,31 @@ import 'package:hiddify/utils/number_formatters.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Home, as Shadowrocket lays it out: the switch, the routing and the connectivity test on top,
-/// then every subscription with its servers, each folding open with a tap, and the usage its
-/// server reports under its name.
+/// Home, laid out like Shadowrocket: the connect switch (showing the chosen proxy even before
+/// connecting), Global Routing, and Connectivity Test on top; then a live search & sort toolbar;
+/// then every subscription unfolded in front with all of its proxy inbounds ready to pick before
+/// or during a connection.
 class RocketHomePage extends HookConsumerWidget {
   const RocketHomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep pre-connect proxy selections synchronized whenever the core connects or switches.
+    ref.watch(rocketProxySyncProvider);
+
     final t = ref.watch(translationsProvider).requireValue;
     final profiles = ref.watch(profilesNotifierProvider);
     final running = ref.watch(connectionNotifierProvider.select((s) => s.value?.isRunning ?? false));
     final group = ref.watch(proxiesOverviewNotifierProvider).value;
 
-    // the active profile is open unless folded; the others are folded unless opened
-    final opened = useState<Set<String>>(const {});
-    final foldedActive = useState<Set<String>>(const {});
+    // Shadowrocket style: EVERY subscription is open in front by default unless folded by the user.
+    final folded = useState<Set<String>>(const {});
     final sortByPing = useState(false);
     final testing = useState(false);
-    final applied = useRef(<String>{});
+    final query = useState('');
+    final searchCtrl = useTextEditingController();
 
-    // Once the profile runs, the core takes the server picked while it did not run.
-    ref.listen(proxiesOverviewNotifierProvider, (_, next) {
-      final g = next.value;
-      if (g == null || !g.selectable) return;
-      final active = ref.read(activeProfileProvider).value;
-      if (active == null) return;
-      final wanted = ref.read(rocketSelectionProvider)[active.id];
-      if (wanted == null || wanted == g.selected || !g.items.any((e) => e.tag == wanted)) return;
-      if (!applied.value.add('${active.id}|$wanted')) return;
-      ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(g.tag, wanted);
-    });
-
-    Future<void> test() async {
+    Future<void> testAll() async {
       if (testing.value) return;
       testing.value = true;
       try {
@@ -68,20 +61,39 @@ class RocketHomePage extends HookConsumerWidget {
       }
     }
 
+    final profileList = profiles.value ?? const <ProfileEntity>[];
+    final allFolded = profileList.isNotEmpty && profileList.every((p) => folded.value.contains(p.id));
+
+    void toggleFoldAll() {
+      if (allFolded) {
+        folded.value = const {};
+      } else {
+        folded.value = {for (final p in profileList) p.id};
+      }
+    }
+
     final list = <Widget>[
-      _ControlGroup(testing: testing.value, onTest: test),
+      _ControlGroup(testing: testing.value, onTest: testAll),
       _Toolbar(
+        searchController: searchCtrl,
+        query: query.value,
+        onQueryChanged: (v) => query.value = v,
         sortByPing: sortByPing.value,
+        allFolded: allFolded,
+        hasProfiles: profileList.isNotEmpty,
+        onToggleFoldAll: toggleFoldAll,
         onSort: () => sortByPing.value = !sortByPing.value,
-        onTest: test,
+        onTest: testAll,
       ),
     ];
+
     switch (profiles) {
       case AsyncData(:final value) when value.isEmpty:
         list.add(const _EmptyHint());
       case AsyncData(:final value):
         for (final profile in value) {
-          final open = profile.active ? !foldedActive.value.contains(profile.id) : opened.value.contains(profile.id);
+          // While searching, always keep sections open so matches are immediately visible.
+          final open = query.value.trim().isNotEmpty || !folded.value.contains(profile.id);
           list.add(
             _SubscriptionSection(
               key: ValueKey(profile.id),
@@ -89,30 +101,15 @@ class RocketHomePage extends HookConsumerWidget {
               group: profile.active && running ? group : null,
               expanded: open,
               sortByPing: sortByPing.value,
+              query: query.value,
               onToggle: () {
-                if (profile.active) {
-                  final s = {...foldedActive.value};
-                  if (!s.remove(profile.id)) s.add(profile.id);
-                  foldedActive.value = s;
-                } else {
-                  final s = {...opened.value};
-                  if (!s.remove(profile.id)) s.add(profile.id);
-                  opened.value = s;
-                }
+                final s = {...folded.value};
+                if (!s.remove(profile.id)) s.add(profile.id);
+                folded.value = s;
               },
             ),
           );
         }
-        list.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Tap a subscription to fold and unfold its servers.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Rocket.muted(context), fontSize: 12),
-            ),
-          ),
-        );
       case AsyncError(:final error):
         list.add(Padding(padding: const EdgeInsets.all(16), child: Text(t.presentShortError(error))));
       default:
@@ -163,7 +160,20 @@ Future<void> runConnectivityTest(WidgetRef ref) async {
   ]);
 }
 
-/// The switch, the routing mode and the connectivity test.
+/// Tests one subscription's servers.
+Future<void> runSubscriptionTest(WidgetRef ref, ProfileEntity profile, OutboundGroup? group) async {
+  if (group != null) {
+    await ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(group.tag);
+    return;
+  }
+  final file = ref.read(profilePathResolverProvider).file(profile.id);
+  if (!file.existsSync()) return;
+  final servers = await parseRocketServersInBackground(await file.readAsString());
+  await ref.read(rocketPingsProvider.notifier).test(profile.id, servers);
+}
+
+/// The connect switch (with pre-selected / active proxy subtitle), Global Routing, and
+/// Connectivity Test.
 class _ControlGroup extends ConsumerWidget {
   const _ControlGroup({required this.testing, required this.onTest});
 
@@ -177,6 +187,11 @@ class _ControlGroup extends ConsumerWidget {
     final holdToStop = ref.watch(ConfigOptions.killSwitchHoldToStop);
     final region = ref.watch(ConfigOptions.region);
     final outbound = ref.watch(statsNotifierProvider.select((s) => s.value?.currentOutbound ?? ''));
+    final activeProfile = ref.watch(activeProfileProvider).value;
+    final selections = ref.watch(rocketSelectionProvider);
+    final activeServers = activeProfile == null
+        ? null
+        : ref.watch(rocketServersProvider((activeProfile.id, activeProfile.lastUpdate.millisecondsSinceEpoch))).value;
     final notifier = ref.read(connectionNotifierProvider.notifier);
 
     final value = status.value;
@@ -198,6 +213,28 @@ class _ControlGroup extends ConsumerWidget {
       _ => null,
     };
 
+    // Show the chosen server right in the connection card even before connecting!
+    String? chosenSummary;
+    if (activeProfile != null) {
+      final wanted = selections[activeProfile.id];
+      if (wanted == null || wanted == rocketAutoTag) {
+        chosenSummary = '${activeProfile.name} · Auto';
+      } else {
+        final match = activeServers?.where((s) => rocketTagMatches(s.tag, wanted)).firstOrNull;
+        if (match != null) {
+          final prefix = match.flag != null ? '${match.flag} ' : '';
+          chosenSummary = '$prefix${match.name} · ${match.detail}';
+        } else {
+          chosenSummary = stripCoreSuffix(wanted);
+        }
+      }
+    }
+
+    final subtitle = failure ??
+        (value is Connected && outbound.isNotEmpty
+            ? stripCoreSuffix(outbound)
+            : chosenSummary);
+
     Future<void> toggle() async {
       switch (status) {
         case AsyncData(value: Disconnected()) || AsyncError():
@@ -211,7 +248,6 @@ class _ControlGroup extends ConsumerWidget {
         case AsyncData(value: Disconnecting()) || AsyncLoading():
           return;
         default:
-          // with the kill switch, a tap does not stop: a long press does
           if (holdToStop) {
             ref.read(inAppNotificationControllerProvider).showInfoToast(t.pages.killSwitch.stopHint);
             return;
@@ -227,7 +263,7 @@ class _ControlGroup extends ConsumerWidget {
           icon: Icons.rocket_launch_rounded,
           iconColor: on ? Rocket.good : Rocket.accent,
           title: label,
-          subtitle: failure ?? (value is Connected && outbound.isNotEmpty ? outbound : null),
+          subtitle: subtitle,
           chevron: false,
           onTap: busy ? null : toggle,
           onLongPress: holdToStop && on ? notifier.toggleConnection : null,
@@ -257,11 +293,27 @@ class _ControlGroup extends ConsumerWidget {
   }
 }
 
-/// The small actions above the subscriptions.
+/// Shadowrocket-style search bar and quick actions right above the subscriptions.
 class _Toolbar extends ConsumerWidget {
-  const _Toolbar({required this.sortByPing, required this.onSort, required this.onTest});
+  const _Toolbar({
+    required this.searchController,
+    required this.query,
+    required this.onQueryChanged,
+    required this.sortByPing,
+    required this.allFolded,
+    required this.hasProfiles,
+    required this.onToggleFoldAll,
+    required this.onSort,
+    required this.onTest,
+  });
 
+  final TextEditingController searchController;
+  final String query;
+  final ValueChanged<String> onQueryChanged;
   final bool sortByPing;
+  final bool allFolded;
+  final bool hasProfiles;
+  final VoidCallback onToggleFoldAll;
   final VoidCallback onSort;
   final VoidCallback onTest;
 
@@ -270,10 +322,53 @@ class _Toolbar extends ConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final muted = Rocket.muted(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          if (hasProfiles)
+            Expanded(
+              child: SizedBox(
+                height: 36,
+                child: TextField(
+                  controller: searchController,
+                  onChanged: onQueryChanged,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Search proxies, protocols…',
+                    hintStyle: TextStyle(color: muted, fontSize: 13.5),
+                    prefixIcon: Icon(Icons.search_rounded, size: 18, color: muted),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 34),
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: Icon(Icons.close_rounded, size: 16, color: muted),
+                            onPressed: () {
+                              searchController.clear();
+                              onQueryChanged('');
+                            },
+                          ),
+                    filled: true,
+                    fillColor: Rocket.field(context),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            const Spacer(),
+          const SizedBox(width: 4),
+          if (hasProfiles)
+            IconButton(
+              tooltip: allFolded ? 'Expand all subscriptions' : 'Collapse all subscriptions',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(allFolded ? Icons.unfold_more_rounded : Icons.unfold_less_rounded, color: muted),
+              onPressed: onToggleFoldAll,
+            ),
           IconButton(
             tooltip: sortByPing ? 'In subscription order' : 'Fastest first',
             visualDensity: VisualDensity.compact,
@@ -294,6 +389,10 @@ class _Toolbar extends ConsumerWidget {
                   onTest();
                 case 'proxies':
                   context.goNamed('proxies');
+                case 'connections':
+                  context.goNamed('connections');
+                case 'network':
+                  context.goNamed('networkCheck');
                 case 'leak':
                   context.goNamed('leakTest');
                 case 'quick':
@@ -305,8 +404,10 @@ class _Toolbar extends ConsumerWidget {
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'test', child: Text('Test all servers')),
               PopupMenuItem(value: 'proxies', child: Text(t.pages.proxies.title)),
+              PopupMenuItem(value: 'connections', child: Text(t.pages.connections.title)),
               PopupMenuItem(value: 'quick', child: Text(t.pages.home.quickSettings)),
               const PopupMenuItem(value: 'health', child: Text('Connection health')),
+              const PopupMenuItem(value: 'network', child: Text('Network check')),
               PopupMenuItem(value: 'leak', child: Text(t.pages.leakTest.title)),
             ],
           ),
@@ -322,7 +423,9 @@ class _EmptyHint extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return RocketGroup(
-      footer: 'A subscription link, a QR code, a config file, or one server link (vless://, hy2://, mieru://, tt://, ...).',
+      footer:
+          'A subscription link, a QR code, a config file, or a single server link '
+          '(vless://, sudoku://, mieru://, tt://, hy2://, soar://, ...).',
       children: [
         RocketRow(
           icon: Icons.add_circle_outline_rounded,
@@ -334,8 +437,8 @@ class _EmptyHint extends ConsumerWidget {
   }
 }
 
-/// A subscription: its name and what it has used and has left, as Karing shows it, then its
-/// servers when open.
+/// A subscription: its name, server count, Karing-style usage bar, and all of its proxy inbounds
+/// right below it ready to pick before or during a connection.
 class _SubscriptionSection extends ConsumerWidget {
   const _SubscriptionSection({
     super.key,
@@ -343,6 +446,7 @@ class _SubscriptionSection extends ConsumerWidget {
     required this.group,
     required this.expanded,
     required this.sortByPing,
+    required this.query,
     required this.onToggle,
   });
 
@@ -352,18 +456,19 @@ class _SubscriptionSection extends ConsumerWidget {
   final OutboundGroup? group;
   final bool expanded;
   final bool sortByPing;
+  final String query;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final servers = expanded
-        ? ref.watch(rocketServersProvider((profile.id, profile.lastUpdate.millisecondsSinceEpoch)))
-        : null;
+    final servers = ref.watch(rocketServersProvider((profile.id, profile.lastUpdate.millisecondsSinceEpoch)));
     final pings = ref.watch(rocketPingsProvider);
-    final selected = group?.selected ?? ref.watch(rocketSelectionProvider)[profile.id];
+    final savedSelection = ref.watch(rocketSelectionProvider)[profile.id];
+    final selectedTag = group?.selected ?? savedSelection;
+    final trimmedQuery = query.trim();
 
     int? pingOf(RocketServer s) {
-      final item = group?.items.where((e) => e.tag == s.tag).firstOrNull;
+      final item = group?.items.where((e) => rocketTagMatches(e.tag, s.tag)).firstOrNull;
       if (item != null) {
         final delay = item.urlTestDelay;
         if (delay > 0 && delay < 65000) return delay;
@@ -372,25 +477,69 @@ class _SubscriptionSection extends ConsumerWidget {
       return pings[RocketPings.key(profile.id, s.tag)];
     }
 
-    final rows = <Widget>[_SubscriptionHeader(profile: profile, expanded: expanded, onToggle: onToggle)];
+    final allServers = servers.value;
+    final filteredServers = allServers == null
+        ? null
+        : (trimmedQuery.isEmpty ? allServers : allServers.where((s) => s.matchesQuery(trimmedQuery)).toList());
+
+    // Hide a subscription completely while searching if none of its servers match.
+    if (trimmedQuery.isNotEmpty && filteredServers != null && filteredServers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final rows = <Widget>[
+      _SubscriptionHeader(
+        profile: profile,
+        serverCount: allServers?.length,
+        expanded: expanded,
+        group: group,
+        onToggle: onToggle,
+      ),
+    ];
+
     if (expanded) {
-      // while it runs, the core's automatic picks (lowest ping, balance) come first
-      for (final item in group?.items ?? const <OutboundInfo>[]) {
-        if (!item.isGroup) continue;
-        rows.add(
-          _AutoRow(
-            item: item,
-            selected: item.tag == selected,
-            onTap: () async {
-              await ref.read(rocketSelectionProvider.notifier).select(profile.id, item.tag);
-              await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group!.tag, item.tag);
-            },
-          ),
-        );
+      final autoItems = (group?.items ?? const <OutboundInfo>[]).where((e) => e.isGroup).toList();
+      if (trimmedQuery.isEmpty) {
+        if (autoItems.isNotEmpty) {
+          for (final item in autoItems) {
+            rows.add(
+              _AutoRow(
+                item: item,
+                selected: profile.active && item.tag == selectedTag,
+                onTap: () async {
+                  await ref.read(rocketSelectionProvider.notifier).select(profile.id, item.tag);
+                  await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group!.tag, item.tag);
+                },
+              ),
+            );
+          }
+        } else if ((allServers?.length ?? 0) > 1) {
+          // Offer Auto (Lowest Ping) before connecting too, so the user can choose Auto or any node.
+          final isAutoSelected = profile.active && (savedSelection == null || savedSelection == rocketAutoTag);
+          rows.add(
+            RocketRow(
+              leading: _Lead(
+                selected: isAutoSelected,
+                child: const Icon(Icons.auto_awesome_rounded, size: 20, color: Rocket.accent),
+              ),
+              title: 'Auto (Lowest Ping)',
+              subtitle: 'Let the engine pick the fastest server on connect',
+              chevron: false,
+              backgroundColor: isAutoSelected ? Rocket.accent.withValues(alpha: 0.08) : null,
+              onTap: () async {
+                await ref.read(rocketSelectionProvider.notifier).select(profile.id, rocketAutoTag);
+                if (!profile.active) {
+                  await ref.read(profilesNotifierProvider.notifier).selectActiveProfile(profile.id);
+                }
+              },
+            ),
+          );
+        }
       }
+
       switch (servers) {
-        case AsyncData(:final value):
-          final ordered = [...value];
+        case AsyncData():
+          final ordered = [...(filteredServers ?? const <RocketServer>[])];
           if (sortByPing) {
             int rank(RocketServer s) {
               final p = pingOf(s);
@@ -403,12 +552,17 @@ class _SubscriptionSection extends ConsumerWidget {
             rows.add(const RocketRow(title: 'No servers', subtitle: 'Update the subscription, or open its details'));
           }
           for (final server in ordered) {
+            final isSelected =
+                profile.active &&
+                selectedTag != null &&
+                selectedTag != rocketAutoTag &&
+                rocketTagMatches(server.tag, selectedTag);
             rows.add(
               _ServerRow(
                 profile: profile,
                 server: server,
                 ping: pingOf(server),
-                selected: server.tag == selected,
+                selected: isSelected,
                 group: group,
               ),
             );
@@ -440,11 +594,19 @@ String _ago(DateTime time) {
   return '${d.inDays} d ago';
 }
 
-class _SubscriptionHeader extends ConsumerWidget {
-  const _SubscriptionHeader({required this.profile, required this.expanded, required this.onToggle});
+class _SubscriptionHeader extends HookConsumerWidget {
+  const _SubscriptionHeader({
+    required this.profile,
+    required this.serverCount,
+    required this.expanded,
+    required this.group,
+    required this.onToggle,
+  });
 
   final ProfileEntity profile;
+  final int? serverCount;
   final bool expanded;
+  final OutboundGroup? group;
   final VoidCallback onToggle;
 
   @override
@@ -453,6 +615,7 @@ class _SubscriptionHeader extends ConsumerWidget {
     final remote = profile is RemoteProfileEntity ? profile as RemoteProfileEntity : null;
     final info = remote?.subInfo;
     final updating = remote != null && ref.watch(updateProfileNotifierProvider(profile.id)).isLoading;
+    final testing = useState(false);
 
     final String usage;
     double? ratio;
@@ -464,6 +627,16 @@ class _SubscriptionHeader extends ConsumerWidget {
       warn = info.isExpired || (ratio != null && ratio > 0.9);
     } else {
       usage = remote != null ? 'Updated ${_ago(profile.lastUpdate)}' : 'Local config';
+    }
+
+    Future<void> testThis() async {
+      if (testing.value) return;
+      testing.value = true;
+      try {
+        await runSubscriptionTest(ref, profile, group);
+      } finally {
+        if (context.mounted) testing.value = false;
+      }
     }
 
     return InkWell(
@@ -480,7 +653,7 @@ class _SubscriptionHeader extends ConsumerWidget {
                   duration: const Duration(milliseconds: 200),
                   child: const Icon(Icons.expand_more_rounded, color: Rocket.accent),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,12 +665,23 @@ class _SubscriptionHeader extends ConsumerWidget {
                               profile.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
                             ),
                           ),
+                          if (serverCount != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: Rocket.field(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text('$serverCount', style: TextStyle(color: muted, fontSize: 11)),
+                            ),
+                          ],
                           if (profile.active) ...[
                             const SizedBox(width: 6),
-                            const Icon(Icons.check_circle_rounded, size: 16, color: Rocket.accent),
+                            const Icon(Icons.check_circle_rounded, size: 15, color: Rocket.accent),
                           ],
                         ],
                       ),
@@ -511,6 +695,14 @@ class _SubscriptionHeader extends ConsumerWidget {
                     ],
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Test subscription servers',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: testing.value ? null : testThis,
+                  icon: testing.value
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.bolt_rounded, size: 20, color: Rocket.accent),
+                ),
                 if (remote != null)
                   IconButton(
                     tooltip: 'Update',
@@ -519,14 +711,14 @@ class _SubscriptionHeader extends ConsumerWidget {
                         ? null
                         : () => ref.read(updateProfileNotifierProvider(profile.id).notifier).updateProfile(remote),
                     icon: updating
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.refresh_rounded, color: Rocket.accent),
+                        ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.refresh_rounded, size: 20, color: Rocket.accent),
                   ),
                 IconButton(
                   tooltip: 'Details',
                   visualDensity: VisualDensity.compact,
                   onPressed: () => context.goNamed('profileDetails', pathParameters: {'id': profile.id}),
-                  icon: const Icon(Icons.info_outline_rounded, color: Rocket.accent),
+                  icon: const Icon(Icons.info_outline_rounded, size: 20, color: Rocket.accent),
                 ),
               ],
             ),
@@ -567,6 +759,7 @@ class _AutoRow extends StatelessWidget {
       title: name,
       subtitle: picked.isNotEmpty ? 'AUTO → $picked' : 'AUTO',
       chevron: false,
+      backgroundColor: selected ? Rocket.accent.withValues(alpha: 0.08) : null,
       onTap: onTap,
       trailing: _PingText(ping: item.urlTestDelay > 0 && item.urlTestDelay < 65000 ? item.urlTestDelay : null),
     );
@@ -618,10 +811,11 @@ class _PingText extends StatelessWidget {
     }
     final (text, color) = switch (p) {
       pingTimeout => ('Timeout', Rocket.bad),
+      pingDns => ('DNS', Rocket.muted(context)),
       pingUdp => ('UDP', Rocket.muted(context)),
       _ => ('${p}ms', Rocket.ping(p)),
     };
-    return Text(text, style: TextStyle(color: color, fontSize: 13));
+    return Text(text, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w500));
   }
 }
 
@@ -643,11 +837,35 @@ class _ServerRow extends ConsumerWidget {
   Future<void> _select(WidgetRef ref) async {
     await ref.read(rocketSelectionProvider.notifier).select(profile.id, server.tag);
     if (!profile.active) {
-      // the core restarts on the new profile, and takes the server as soon as it runs
+      // Switch active profile immediately; if disconnected it stays ready for connect, if
+      // connected the core reloads onto this profile and rocketProxySyncProvider picks server.tag.
       await ref.read(profilesNotifierProvider.notifier).selectActiveProfile(profile.id);
     } else if (group != null) {
-      await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group!.tag, server.tag);
+      final target =
+          group!.items.where((e) => e.tag == server.tag).firstOrNull?.tag ??
+          group!.items.where((e) => !e.isGroup && rocketTagMatches(e.tag, server.tag)).firstOrNull?.tag ??
+          server.tag;
+      await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group!.tag, target);
     }
+  }
+
+  Future<void> _share(WidgetRef ref) async {
+    final file = ref.read(profilePathResolverProvider).file(profile.id);
+    if (!file.existsSync()) return;
+    final raw = await file.readAsString();
+    final extracted = singleProxyConfig(
+      server.tag,
+      host: server.host ?? '',
+      port: server.port ?? 0,
+      raw: raw,
+    );
+    if (extracted == null) return;
+    await ref.read(dialogNotifierProvider.notifier).showShareProxy(
+      name: server.name,
+      loadConfig: () async => extracted,
+      title: server.name,
+      configHint: server.detail,
+    );
   }
 
   @override
@@ -668,6 +886,7 @@ class _ServerRow extends ConsumerWidget {
       title: server.name,
       subtitle: server.detail,
       chevron: false,
+      backgroundColor: selected ? Rocket.accent.withValues(alpha: 0.08) : null,
       onTap: () => _select(ref),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -675,7 +894,7 @@ class _ServerRow extends ConsumerWidget {
           _PingText(ping: ping),
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.info_outline_rounded, color: Rocket.accent, size: 22),
+            icon: const Icon(Icons.info_outline_rounded, color: Rocket.accent, size: 21),
             onPressed: () => _showDetails(context, ref),
           ),
         ],
@@ -685,12 +904,13 @@ class _ServerRow extends ConsumerWidget {
 
   Future<void> _showDetails(BuildContext context, WidgetRef ref) {
     final address = server.host == null ? '—' : '${server.host}${server.port != null ? ':${server.port}' : ''}';
+    final running = ref.read(connectionNotifierProvider).value?.isRunning ?? false;
     Widget line(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 92, child: Text(label, style: TextStyle(color: Rocket.muted(context)))),
+          SizedBox(width: 98, child: Text(label, style: TextStyle(color: Rocket.muted(context)))),
           Expanded(child: SelectableText(value)),
         ],
       ),
@@ -698,31 +918,53 @@ class _ServerRow extends ConsumerWidget {
     return showDialog<void>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(server.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            line('Protocol', server.protocolLabel),
-            line('Transport', server.transportLabel),
-            line('Address', address),
-            line('Profile', profile.name),
-          ],
+        title: Text(server.flag != null ? '${server.flag} ${server.name}' : server.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              line('Protocol', server.protocolLabel),
+              line('Transport', server.transportLabel),
+              line(server.dnsTunnel ? 'Domain' : 'Address', address),
+              for (final entry in server.extras.entries) line(entry.key, entry.value),
+              line('Profile', profile.name),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.of(dialog).pop();
-              ref.read(rocketPingsProvider.notifier).test(profile.id, [server]);
+              _share(ref);
+            },
+            child: const Text('Share'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialog).pop();
+              if (group != null) {
+                final target =
+                    group!.items.where((e) => rocketTagMatches(e.tag, server.tag)).firstOrNull?.tag ?? server.tag;
+                ref.read(proxiesOverviewNotifierProvider.notifier).urlTestProxies([target]);
+              } else {
+                ref.read(rocketPingsProvider.notifier).test(profile.id, [server]);
+              }
             },
             child: const Text('Test'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.of(dialog).pop();
-              _select(ref);
+              await _select(ref);
+              if (!running) {
+                final dialogs = ref.read(dialogNotifierProvider.notifier);
+                if (await dialogs.showExperimentalFeatureNotice()) {
+                  await ref.read(connectionNotifierProvider.notifier).toggleConnection();
+                }
+              }
             },
-            child: const Text('Use'),
+            child: Text(running ? 'Use' : 'Connect'),
           ),
         ],
       ),
@@ -802,18 +1044,6 @@ class _RoutingSheet extends ConsumerWidget {
                       chevron: false,
                       onTap: () => set(r),
                     ),
-              ],
-            ),
-            RocketGroup(
-              children: [
-                RocketRow(
-                  icon: Icons.tune_rounded,
-                  title: t.pages.settings.routing.title,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    context.goNamed('routingOptions');
-                  },
-                ),
               ],
             ),
           ],

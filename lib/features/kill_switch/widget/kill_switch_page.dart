@@ -19,14 +19,15 @@ class KillSwitchSection extends ConsumerWidget {
     final k = ref.watch(translationsProvider).requireValue.pages.killSwitch;
     final on = ref.watch(ConfigOptions.killSwitch);
     final theme = Theme.of(context);
-    // the disc is 1.5x the glyph, so 16 lands on 24: the width of the other
-    // rows' icons, which keeps this row's icon and text aligned with them
+    // the glyph is 24 and has no disc, as the other rows' icons, so it looks as big as theirs and
+    // this row's text stays in line with theirs; its rose colour shows it is on (#2959)
     return ListTile(
-      leading: KillSwitchIcon(on: on, size: 16),
+      leading: KillSwitchIcon(on: on, disc: false),
       title: Text(k.title),
+      // up to two lines, as the other rows' subtitles: the "on" text does not fit one line on a phone
       subtitle: Text(
         on ? '${k.on} · ${k.tipBlocks}' : k.subtitle,
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: on ? TextStyle(color: killSwitchColor, fontWeight: theme.textTheme.bodyMedium?.fontWeight) : null,
       ),
@@ -37,7 +38,7 @@ class KillSwitchSection extends ConsumerWidget {
 }
 
 /// The kill switch and its options: the switch on a card that turns rose while on, how it protects,
-/// the firewall rule and its check (desktop), the local network, holding to stop, the quick
+/// the firewall rule and its check (desktop), the local network, the only DNS, holding to stop, the quick
 /// settings row, Android's Always-on VPN, and the leak test.
 class KillSwitchPage extends ConsumerWidget {
   const KillSwitchPage({super.key});
@@ -46,7 +47,9 @@ class KillSwitchPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final k = ref.watch(translationsProvider).requireValue.pages.killSwitch;
+    final pages = ref.watch(translationsProvider).requireValue.pages;
+    final k = pages.killSwitch;
+    final dns = pages.settings.dns;
     final on = ref.watch(ConfigOptions.killSwitch);
     final theme = Theme.of(context);
     // which kill switch this build has: Apple's own (iOS, the Network Extension and the Mac App
@@ -58,7 +61,7 @@ class KillSwitchPage extends ConsumerWidget {
       required String title,
       required String subtitle,
       required bool value,
-      required ValueChanged<bool> onChanged,
+      required ValueChanged<bool>? onChanged,
     }) => SwitchListTile.adaptive(
       secondary: Icon(icon),
       title: Text(title),
@@ -76,9 +79,11 @@ class KillSwitchPage extends ConsumerWidget {
           _Hero(on: on),
           _Heading(k.how.title),
           _Point(Icons.vpn_lock_rounded, k.how.vpn),
-          _Point(Icons.public_rounded, k.how.region),
+          _Point(
+            Icons.public_rounded,
+            ref.watch(ConfigOptions.killSwitchCustomRouting) ? k.how.customRouting : k.how.region,
+          ),
           _Point(Icons.wifi_off_rounded, k.how.drop),
-          if (ref.watch(ConfigOptions.killSwitchHold)) _Point(Icons.touch_app_rounded, k.how.hold),
           _Heading(k.options),
           if (core.killSwitchBySystem)
             ListTile(
@@ -102,6 +107,30 @@ class KillSwitchPage extends ConsumerWidget {
             subtitle: k.allowLanSubtitle,
             value: ref.watch(ConfigOptions.killSwitchAllowLan),
             onChanged: (value) => setKillSwitchAllowLan(ref, value),
+          ),
+          // iOS keeps them out of the tunnel unless the kill switch takes in all networks
+          if (PlatformUtils.isIOS)
+            option(
+              icon: Icons.notifications_active_rounded,
+              title: k.applePush,
+              subtitle: k.applePushSubtitle,
+              value: ref.watch(ConfigOptions.killSwitchApplePush),
+              onChanged: on ? (value) => setKillSwitchApplePush(ref.read, value) : null,
+            ),
+          option(
+            icon: Icons.alt_route_rounded,
+            title: k.customRouting,
+            subtitle: k.customRoutingSubtitle,
+            value: ref.watch(ConfigOptions.killSwitchCustomRouting),
+            onChanged: (value) => setKillSwitchCustomRouting(ref, value),
+          ),
+          // the DNS page's own switch, also here: it works with the kill switch off too
+          option(
+            icon: Icons.dns_rounded,
+            title: dns.remoteDnsOnly,
+            subtitle: dns.remoteDnsOnlySubtitle,
+            value: ref.watch(ConfigOptions.remoteDnsOnly),
+            onChanged: ref.read(ConfigOptions.remoteDnsOnly.notifier).update,
           ),
           option(
             icon: Icons.touch_app_rounded,
@@ -128,7 +157,7 @@ class KillSwitchPage extends ConsumerWidget {
             ),
           const Divider(indent: 16, endIndent: 16),
           ListTile(
-            leading: Icon(Icons.travel_explore_rounded, color: theme.colorScheme.primary),
+            leading: Icon(Icons.water_drop_outlined, color: theme.colorScheme.primary),
             title: Text(k.leakTest),
             subtitle: Text(k.leakTestSubtitle),
             trailing: const Icon(Icons.chevron_right_rounded),

@@ -10,6 +10,7 @@ import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_server.dart';
+import 'package:hiddify/features/profile/add/profile_files.dart';
 import 'package:hiddify/features/profile/add/widgets/free_btns.dart';
 import 'package:hiddify/features/profile/add/widgets/widgets.dart';
 import 'package:hiddify/features/profile/config_editor/pages/manual_profile_page.dart';
@@ -20,9 +21,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AddProfileModal extends HookConsumerWidget {
-  const AddProfileModal({super.key, this.url});
+  const AddProfileModal({super.key, this.url, this.files, this.paste = false});
   // static const warpConsentGiven = "warp_consent_given";
   final String? url;
+
+  /// Files the system opened with the app, which the user agreed to add.
+  final List<ProfileFile>? files;
+
+  /// Whether to add what the clipboard holds as the sheet opens, as its clipboard button does: a link,
+  /// a config, or on desktop the image of a QR code (the app's paste shortcut).
+  final bool paste;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,9 +57,15 @@ class AddProfileModal extends HookConsumerWidget {
 
     useMemoized(() async {
       await Future.delayed(const Duration(milliseconds: 200));
-      if (url != null && context.mounted) {
+      if (paste && context.mounted) {
+        if (isLoading) return;
+        await addFromClipboard(ref);
+      } else if (url != null && context.mounted) {
         if (isLoading) return;
         ref.read(addProfileNotifierProvider.notifier).addClipboard(url!);
+      } else if (files != null && context.mounted) {
+        if (isLoading) return;
+        ref.read(addProfileNotifierProvider.notifier).addFiles(files!);
       }
     });
     return SafeArea(
@@ -102,15 +116,22 @@ class AddProfileOptions extends HookConsumerWidget {
     // final isLoadingProfile = ref.watch(addProfileNotifierProvider).isLoading;
     final freeSwitch = ref.watch(freeSwitchNotifierProvider);
     final isTv = ref.watch(isAndroidTvProvider).value ?? false;
-    // a TV has no camera to scan with, so it has the desktop's three buttons
-    final threeButtons = PlatformUtils.isDesktop || isTv;
+    // a TV has no camera to scan with, so it has three buttons; a desktop scans its screen, and
+    // has "Other device" too, which a TV does not need since it shows that panel itself
+    final threeButtons = isTv;
     // A TV screen in landscape has room for the buttons and one panel below them: with the phone
     // panel too, the free list got no height at all. So the free list takes the phone panel's
     // place while it is on; the sheet keeps serving the phone page meanwhile.
     final showPhonePanel = isTv && !freeSwitch;
     final isDesktop = PlatformUtils.isDesktop;
-    final gapCount = threeButtons ? AddProfileModalConst.fixBtnsGapCountDesktop : AddProfileModalConst.fixBtnsGapCount;
+    final gapCount = threeButtons
+        ? AddProfileModalConst.fixBtnsGapCountTv
+        : isDesktop
+        ? AddProfileModalConst.fixBtnsGapCountDesktop
+        : AddProfileModalConst.fixBtnsGapCount;
     final itemCount = threeButtons
+        ? AddProfileModalConst.fixBtnsItemCountTv
+        : isDesktop
         ? AddProfileModalConst.fixBtnsItemCountDesktop
         : AddProfileModalConst.fixBtnsItemCount;
     return LayoutBuilder(
@@ -137,14 +158,27 @@ class AddProfileOptions extends HookConsumerWidget {
           minChildSize: sizes.min,
           maxChildSize: sizes.max,
           expand: false,
-          builder: (context, scrollController) => Column(
-            children: [
-              const Gap(AddProfileModalConst.fixBtnsGap),
-              FixBtns(height: fixBtnsHeight, canScan: !isTv),
-              if (showPhonePanel) ...[const Gap(AddProfileModalConst.fixBtnsGap), const PhoneImportPanel()],
-              if (freeSwitch) Expanded(child: FreeBtns(scrollController: scrollController)) else const Spacer(),
-              const NavBar(),
-            ],
+          // the desktop's paste shortcut does what the clipboard button does
+          builder: (context, scrollController) => CallbackShortcuts(
+            bindings: {
+              if (isDesktop)
+                SingleActivator(LogicalKeyboardKey.keyV, control: !PlatformUtils.isMacOS, meta: PlatformUtils.isMacOS): () =>
+                    addFromClipboard(ref),
+            },
+            // takes the keys only: a screen reader reads the buttons as before
+            child: Focus(
+              autofocus: true,
+              includeSemantics: false,
+              child: Column(
+                children: [
+                  const Gap(AddProfileModalConst.fixBtnsGap),
+                  FixBtns(height: fixBtnsHeight, canScan: !isTv),
+                  if (showPhonePanel) ...[const Gap(AddProfileModalConst.fixBtnsGap), const PhoneImportPanel()],
+                  if (freeSwitch) Expanded(child: FreeBtns(scrollController: scrollController)) else const Spacer(),
+                  const NavBar(),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -232,9 +266,9 @@ class AddProfileManual extends HookConsumerWidget {
             child: CustomTextFormField(
               maxLines: 1,
               controller: nameTextController,
-              validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
+              // optional: left empty, the profile takes its name from the subscription (ProfileParser.parse)
               label: t.common.name,
-              hint: t.pages.profileDetails.form.nameHint,
+              hint: t.pages.profileDetails.form.nameOptionalHint,
             ),
           ),
           const Gap(16),
@@ -309,6 +343,7 @@ class AddProfileManual extends HookConsumerWidget {
                     child: Text(t.common.add),
                     onPressed: () async {
                       if (formKey.currentState!.validate()) {
+                        final name = nameTextController.text.trim();
                         final i = updateInterval.value.toInt();
                         final interval = i > 0 ? i : null;
                         await ref
@@ -316,7 +351,7 @@ class AddProfileManual extends HookConsumerWidget {
                             .addManual(
                               url: urlTextController.text.trim(),
                               userOverride: UserOverride(
-                                name: nameTextController.text.trim(),
+                                name: name.isEmpty ? null : name,
                                 isAutoUpdateDisable: isAutoUpdateDisable.value,
                                 updateInterval: interval,
                               ),

@@ -44,21 +44,21 @@ Android TV and Google TV run the Android APK.
 
 ## Protocols
 
-The engine is hiddify-core. Its sing-box fork carries the protocols below, and AnodE uses all of them:
+The engine is hiddify-core (v6.2.1 / sing-box). It speaks every protocol shipped in Hiddify and F-UI:
 
-VLESS (Reality, XTLS Vision, WS, gRPC, HTTPUpgrade, XHTTP), VMess, Trojan, Shadowsocks (2022 included), ShadowTLS, Hysteria, Hysteria2, TUIC, Juicity, ShadowQUIC, NaïveProxy, AnyTLS, **Mieru** (TCP/UDP, traffic patterns), **Sudoku**, **TrustTunnel** (HTTP/2 and HTTP/3), Snell, SSH, WireGuard, AmneziaWG, WARP, MASQUE, Tor, Psiphon, OpenVPN, OpenConnect, HTTP and SOCKS.
+VLESS (Reality, XTLS Vision, WS, gRPC, HTTPUpgrade, XHTTP), VMess, Trojan, Shadowsocks (2022 included), ShadowTLS, Hysteria, Hysteria2, TUIC, Juicity, ShadowQUIC, NaïveProxy, AnyTLS, **Mieru** (TCP/UDP, port ranges, multiplexing, TCP fragment), **Sudoku** (HTTP mask: ws/stream/poll/auto, custom tables), **TrustTunnel** (HTTP/2 and HTTP/3 QUIC), **CottenDNS / MasterDnsVPN** (DNS tunnel), **Soar** (DNS tunnel), **DNSTT**, **Aether**, **SSTP**, **IKEv2**, Snell, SSH, WireGuard, AmneziaWG, WARP, MASQUE, Tor, Psiphon, OpenVPN, OpenConnect, HTTP and SOCKS.
 
-These import from subscriptions (base64, sing-box JSON, Clash/Clash.Meta YAML, Xray JSON) or from single links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `tuic://`, `mieru://`, `tt://`, `wg://`, ...).
+These import from subscriptions (base64, sing-box JSON, Clash/Clash.Meta YAML, Xray JSON) or from single links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `tuic://`, `mierus://`, `tt://`, `masterdns://`, `soar://`, `wg://`, ...).
 
 ## What is different from Hiddify
 
 - **Four tabs on every layout: Home, Config, Data and Settings.**
-  - **Home** has the connect switch, the Global Routing mode (Rule or Proxy) and the Connectivity Test.
-  - Below them, every subscription folds open to its servers. Each server shows its flag, protocol and transport, and its ping.
-  - A server can be picked while disconnected, or in a profile that is not in use. The engine takes it on connect.
-- **Subscription usage.** Under each subscription's name: upload, download, total and expiry, with a bar. The Data tab shows the same for the profile in use.
-- **Pings without connecting.** While disconnected, the Connectivity Test times a TCP connection to every server. While connected, it uses the engine's own test through the tunnel.
-- **Data tab.** Run time, connections, total traffic, speed and engine memory, plus the logs, connection health, leak test and the proxy list.
+  - **Home** has the connect switch (showing the selected proxy before and during connection), Global Routing (Rule or Proxy), Connectivity Test, and a live search & sort toolbar.
+  - Below them, **every subscription starts unfolded** with all of its proxy inbounds right in front—each showing its flag, protocol/transport (including `SUDOKU / WS`, `MIERU / TCP · FRAG`, `TRUSTTUNNEL / QUIC`, `COTTENDNS / DNS`, `SOAR / DNS`), and ping.
+  - **Pick any proxy before connecting:** tap any server (or Auto) in any subscription while disconnected; it highlights immediately and the engine connects straight to it when you flip the switch.
+- **Subscription usage.** Under each subscription's name: node count, upload, download, total and expiry, with a progress bar and per-subscription ping & refresh buttons. The Data tab shows the same for the profile in use.
+- **Pings without connecting.** While disconnected, Connectivity Test times a TCP connection to every server (marking UDP and DNS-tunnel servers cleanly). While connected, it runs the engine's real URL test through the tunnel.
+- **Data tab.** Run time, connections, total traffic, speed and engine memory, plus live Connections, Logs, Connection health, Network check, Leak test and the proxy list.
 - **OpenWrt.** A LuCI page for hiddify-core: subscription, usage, Router or Proxy mode, and log.
 - **AnodE TV.** A webOS app for LG TVs that controls AnodE on the router.
 - **Name, icon and app ID.** New ones (`app.anode.client` on Android), so AnodE installs next to Hiddify. The icon is drawn from one picture, `tool/anode/icon.webp.b64`.

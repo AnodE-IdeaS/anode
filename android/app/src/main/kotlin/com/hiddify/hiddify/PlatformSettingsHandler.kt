@@ -1,12 +1,10 @@
 package com.hiddify.hiddify
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -15,8 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.telephony.TelephonyManager
 import android.util.Base64
-import com.google.gson.Gson
-import com.google.gson.annotations.SerializedName
+import android.view.Display
 import com.hiddify.hiddify.Application.Companion.packageManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -27,6 +24,7 @@ import io.flutter.plugin.common.PluginRegistry
 import io.flutter.plugin.common.StandardMethodCodec
 import com.hiddify.hiddify.utils.answer
 import com.hiddify.hiddify.utils.answerNow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -44,20 +42,23 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
         const val channelName = "com.hiddify.app/platform"
 
         const val REQUEST_IGNORE_BATTERY_OPTIMIZATIONS = 44
-        val gson = Gson()
 
         enum class Trigger(val method: String) {
             IsIgnoringBatteryOptimizations("is_ignoring_battery_optimizations"),
             RequestIgnoreBatteryOptimizations("request_ignore_battery_optimizations"),
-            GetInstalledPackages("get_installed_packages"),
+            InstalledPackageNames("installed_package_names"),
             GetPackagesIcon("get_package_icon"),
             IsTelevision("is_television"),
+            IsFoldable("is_foldable"),
             SupportedAbis("supported_abis"),
             OsVersion("os_version"),
             InstallApk("install_apk"),
             CanInstallApks("can_install_apks"),
             RegionHints("region_hints"),
             OpenVpnSettings("open_vpn_settings"),
+            OpenFile("open_file"),
+            AppCrashesRecorded("app_crashes_recorded"),
+            OpenAppSettings("open_app_settings"),
         }
     }
 
@@ -103,12 +104,6 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
         return false
     }
 
-    data class AppItem(
-        @SerializedName("package-name") val packageName: String,
-        @SerializedName("name") val name: String,
-        @SerializedName("is-system-app") val isSystemApp: Boolean
-    )
-
     @SuppressLint("BatteryLife")
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -143,43 +138,17 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
                 }
             }
 
-            Trigger.GetInstalledPackages.method -> {
-                GlobalScope.launch {
+            // the names alone: an app's label is read from its package, and Android keeps every
+            // package it opened for that mapped, hundreds of megabytes with many apps
+            Trigger.InstalledPackageNames.method -> {
+                GlobalScope.launch(Dispatchers.IO) {
                     result.answer(call.method) {
-                        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            PackageManager.GET_PERMISSIONS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+                        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
                         } else {
-                            @Suppress("DEPRECATION")
-                            PackageManager.GET_PERMISSIONS or PackageManager.GET_UNINSTALLED_PACKAGES
+                            packageManager.getInstalledPackages(0)
                         }
-                        val installedPackages =
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                packageManager.getInstalledPackages(
-                                    PackageManager.PackageInfoFlags.of(
-                                        flag.toLong()
-                                    )
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                packageManager.getInstalledPackages(flag)
-                            }
-                        val list = mutableListOf<AppItem>()
-                        installedPackages.forEach {
-                            if (it.packageName != Application.application.packageName &&
-                                (it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true
-                                        || it.packageName == "android")
-                            ) {
-                                list.add(
-                                    AppItem(
-                                        it.packageName,
-                                        it.applicationInfo?.loadLabel(packageManager).toString(),
-                                        (it.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) == 1)
-                                    )
-                                )
-                            }
-                        }
-                        list.sortBy { it.name }
-                        gson.toJson(list)
+                        packages.map { it.packageName }
                     }
                 }
             }
@@ -204,11 +173,35 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
                 }
             }
 
+            // the crash dialog lists the crash files once the exit reasons of earlier runs are in
+            // them (AppCrashRecorder.install writes them on a thread of its own)
+            Trigger.AppCrashesRecorded.method -> {
+                GlobalScope.launch(Dispatchers.IO) {
+                    result.answer(call.method) { AppCrashRecorder.awaitExitReasons(10_000) }
+                }
+            }
+
             Trigger.IsTelevision.method -> {
                 result.answerNow(call.method) {
                     val uiMode = Application.application.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
                     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
                         uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+                }
+            }
+
+            // A phone that opens into a tablet: the hinge is what tells it from one. On a
+            // display of its own (DeX, an external monitor) the window is a desktop one
+            // whatever its width, so the rail stays.
+            Trigger.IsFoldable.method -> {
+                result.answerNow(call.method) {
+                    // Hinge sensors and Activity.getDisplay() both came with Android 11 (API 30).
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@answerNow false
+                    // without an activity the display is unknown: the width decides, as on a tablet
+                    val displayId = activity?.display?.displayId ?: return@answerNow false
+                    displayId == Display.DEFAULT_DISPLAY && (
+                        packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE) ||
+                            packageManager.hasSystemFeature("android.hardware.sensor.hinge")
+                        )
                 }
             }
 
@@ -228,6 +221,46 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
                         Intent(android.provider.Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                     true
+                }
+            }
+
+            // Android's own page for Hiddify: its battery limits, and on some phones its autostart. The
+            // maker's autostart page has another address on every brand, so it is not opened directly
+            Trigger.OpenAppSettings.method -> {
+                result.answerNow(call.method) {
+                    val context = activity ?: Application.application
+                    context.startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${Application.application.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    true
+                }
+            }
+
+            // a file of the app (a FilterNet report) in the app that views its type, a browser for
+            // HTML: through the FileProvider, since a file:// path is refused on Android 7+. False
+            // when no app takes it, and Dart shares it instead.
+            Trigger.OpenFile.method -> {
+                result.answerNow(call.method) {
+                    val context = activity ?: Application.application
+                    val path = call.argument<String>("path") ?: error("no path")
+                    val mimeType = call.argument<String>("mimeType") ?: "*/*"
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.updates",
+                        java.io.File(path)
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, mimeType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(intent)
+                        true
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        false
+                    }
                 }
             }
 

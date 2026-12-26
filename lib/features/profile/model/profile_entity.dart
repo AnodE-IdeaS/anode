@@ -44,6 +44,10 @@ sealed class ProfileEntity with _$ProfileEntity {
 
   String profileOverride() =>
       ProfileParser.profileOverride(populatedHeaders: populatedHeaders, userOverride: userOverride);
+
+  /// Every proxy of the profile is serverless: it connects straight to the sites, with no server between
+  /// (the `serverless` header, set in [ProfileParser.withServerless]).
+  bool get isServerless => ProfileParser.serverlessHeader(populatedHeaders?['serverless']);
 }
 
 @freezed
@@ -63,6 +67,9 @@ abstract class SubscriptionInfo with _$SubscriptionInfo {
   }) = _SubscriptionInfo;
 
   bool get isExpired => expire <= DateTime.now();
+
+  // The parser stores "no expiry" as the [ProfileParser.infiniteTimeThreshold] sentinel, not a date to show.
+  bool get hasNoExpiry => expire.millisecondsSinceEpoch >= ProfileParser.infiniteTimeThreshold * 1000;
 
   int get consumption => upload + download;
   int get remainingBW => total - consumption;
@@ -117,6 +124,10 @@ abstract class UserOverride with _$UserOverride {
     /// were slower last time, and every one not tested in the last day has been. Null is on.
     bool? keepTopQuick,
 
+    /// Ends keep top's pick as soon as [keepTop] proxies answer, without testing the others: for
+    /// a large profile of which few work. Null is off.
+    bool? keepTopFirstFound,
+
     /// The countries keep top keeps proxies of (two-letter codes); null or empty for any.
     List<String>? keepTopCountries,
 
@@ -128,6 +139,14 @@ abstract class UserOverride with _$UserOverride {
     /// only them; a proxy with no transport to choose is of none. Null or empty for any.
     List<String>? keepTopTransports,
 
+    /// The security (`reality`, `tls`, `none`) of the profile's proxies that run, and only them; a
+    /// proxy with no security to choose is of none. Null or empty for any (`keep-top-security`).
+    List<String>? keepTopSecurity,
+
+    /// The ping limit in milliseconds: keep top keeps only the proxies that answer within it, and
+    /// rests the slower ones like the ones that do not answer (`keep-top-max-ping`). Null for none.
+    int? keepTopMaxPing,
+
     /// The tags of the profile's proxies keep top keeps loaded whatever their ping, beside the
     /// fastest: the ones the user asked for in a proxy's details.
     List<String>? keepTopPinned,
@@ -135,6 +154,30 @@ abstract class UserOverride with _$UserOverride {
     /// The tags of the profile's proxies the user chose to run, and only them, whatever [keepTop]
     /// says, while any of them is still in the profile. Null until the user chose some.
     List<String>? keepTags,
+
+    /// The profile's filter, which the core applies each time it builds the config, so it holds
+    /// through every subscription update (hiddify-core config.FilteredProxies). [keepNames]: only
+    /// the proxies whose name matches one of them run; [dropNames]: those whose name matches one
+    /// are dropped. Each is a regular expression without case, or plain text when it is not a
+    /// valid one. Null or empty for none.
+    List<String>? keepNames,
+    List<String>? dropNames,
+
+    /// The protocols (sing-box types) whose proxies alone run ([keepProtocols]) or are dropped
+    /// ([dropProtocols]); null or empty for any.
+    List<String>? keepProtocols,
+    List<String>? dropProtocols,
+
+    /// The countries (two-letter codes), by the flag in a proxy's name, whose proxies alone run
+    /// ([keepCountries]) or are dropped ([dropCountries]); null or empty for any.
+    List<String>? keepCountries,
+    List<String>? dropCountries,
+
+    /// Drops the proxies the app marks insecure. Null is off.
+    bool? dropInsecure,
+
+    /// Drops a proxy that is the same as one before it under another name. Null is off.
+    bool? dropDuplicates,
 
     /// Windows/Linux: whether to prefer elevated admin_bgservice for privileged
     /// proxy features. Subscription sync must not overwrite this field.

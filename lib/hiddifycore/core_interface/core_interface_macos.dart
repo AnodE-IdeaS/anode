@@ -8,6 +8,8 @@ import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_desktop.dart';
+import 'package:hiddify/hiddifycore/core_interface/kill_switch_rule.dart';
+import 'package:hiddify/hiddifycore/core_interface/service_credentials.dart';
 import 'package:hiddify/hiddifycore/core_interface/vpn_config_snapshot.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcommon/common.pb.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/adminbgservice/admin_bg.pb.dart';
@@ -19,11 +21,26 @@ import 'package:hiddify/singbox/model/core_status.dart';
 import 'package:hiddify/singbox/model/singbox_config_option.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:rxdart/rxdart.dart';
 
 class CoreInterfaceMacOS extends CoreInterfaceDesktop {
   // Keep the app's parser/proxy service separate from iOS-on-Mac's 17078/17079.
-  CoreInterfaceMacOS() : super(port: 17080);
+  //
+  // Whether the VPN runs in the tunnel service is known from the bundle at once, not only from the
+  // native state that setup reads after the app's own core has started: an app whose core fails
+  // to start must still remove the kill switch's firewall when the user turns the kill switch off.
+  CoreInterfaceMacOS({@visibleForTesting String? executable}) : super(port: 17080) {
+    _tunnelServiceAvailable = bundlesTunnelService(executable ?? Platform.resolvedExecutable);
+  }
+
+  /// Whether the app whose program is [executable] (`…/Hiddify.app/Contents/MacOS/Hiddify`) runs
+  /// its VPN in hiddify-core's tunnel service: it carries the service's install script, which is
+  /// what the native TunnelServiceController reports as `tunnelService`.
+  @visibleForTesting
+  static bool bundlesTunnelService(String executable) => File(
+    p.join(p.dirname(p.dirname(executable)), 'Resources', 'TunnelService', 'install-tunnel-service.sh'),
+  ).existsSync();
 
   @visibleForTesting
   CoreInterfaceMacOS.withForegroundClient(
@@ -45,6 +62,7 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
   ClientChannel? _extensionChannel;
   int? _extensionPort;
   String? _extensionSecret;
+  String? _extensionCertificate;
   Directory? _workingDirectory;
   SingboxConfigOption? _options;
   bool _usingVPN = false;
@@ -199,7 +217,11 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
 
   /// Reuses the gRPC channel when port/secret are unchanged (avoids leaking TCP to :18020).
   void _attachExtensionClient(int controlPort, String secret) {
-    final sameEndpoint = _extensionPort == controlPort && _extensionSecret == secret;
+    // the tunnel service has a certificate; the extension has none: it is spoken to only while macOS
+    // says it is connected, and it is not when another program holds its port
+    final certificate = _tunnelServiceAvailable ? readServiceCertificate(_tunnelServiceDataDir) : null;
+    final sameEndpoint =
+        _extensionPort == controlPort && _extensionSecret == secret && _extensionCertificate == certificate;
     if (sameEndpoint && _extensionChannel != null) {
       if (bgClient == fgClient) {
         bgClient = CoreClient(_extensionChannel!, options: CallOptions(metadata: {'x-hiddify-secret': secret}));
@@ -210,13 +232,14 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
     final oldChannel = _extensionChannel;
     _extensionPort = controlPort;
     _extensionSecret = secret;
+    _extensionCertificate = certificate;
     _extensionChannel = ClientChannel(
       '127.0.0.1',
       port: controlPort,
-      options: const ChannelOptions(
-        credentials: ChannelCredentials.insecure(),
+      options: ChannelOptions(
+        credentials: serviceCredentials(certificate),
         // Drop idle sockets so a missed shutdown cannot leave ESTABLISHED forever.
-        idleTimeout: Duration(seconds: 10),
+        idleTimeout: const Duration(seconds: 10),
       ),
     );
     bgClient = CoreClient(_extensionChannel!, options: CallOptions(metadata: {'x-hiddify-secret': secret}));
@@ -357,22 +380,37 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
     if (!_usingVPN) return null;
     final client = _adminBgClientOrNull();
     final options = _options;
-    // the Network Extension's control port has no reload: its connection is started again
-    if (!_tunnelServiceAvailable || client == null || options == null) return false;
+    if (client == null || options == null) return false;
+    final networkExtension = !_tunnelServiceAvailable;
+    final proxyOnly = networkExtension && !options.enableTun && options.setSystemProxy && _proxyThroughTunnel;
+    // a connection leaving the extension's tunnel is started anew
+    if (networkExtension && !options.enableTun && !proxyOnly) return false;
     try {
       final snapshot = await snapshotConfiguration(path);
+      final settings = jsonEncode(options.toJson());
       await client
           .reload(
             AdminBgStartRequest(
               configContent: snapshot.$1,
               configName: name,
-              settingsJson: jsonEncode(options.toJson()),
+              settingsJson: settings,
               resources: snapshot.$2,
               disableMemoryLimit: disableMemoryLimit,
               ownerPid: pid,
+              proxyOnly: proxyOnly,
             ),
           )
           .timeout(const Duration(seconds: 30));
+      // the extension starts on demand from its saved VPN profile, not from what it was reloaded with
+      if (networkExtension) {
+        await _methods.invokeMethod<void>('save', {
+          'configContent': snapshot.$1,
+          'resources': snapshot.$2,
+          'configName': name,
+          'settingsJSON': settings,
+          'disableMemoryLimit': disableMemoryLimit,
+        });
+      }
       return true;
     } catch (error) {
       loggy.info('the VPN service did not hot reload, restarting: $error');
@@ -487,8 +525,15 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
 
   @override
   Future<bool> resetTunnel() async {
-    await stop();
-    if (_vpnAvailable || _tunnelServiceAvailable) await _methods.invokeMethod<void>('reset');
+    final hasProfile = _vpnAvailable || _tunnelServiceAvailable;
+    try {
+      await stop();
+    } catch (e) {
+      // the profile is reset because something hangs: removing it ends the VPN, whether its core answers or not
+      if (!hasProfile) rethrow;
+      loggy.warning('the core did not stop before the reset of the VPN profile: $e');
+    }
+    if (hasProfile) await _methods.invokeMethod<void>('reset');
     return true;
   }
 
@@ -507,7 +552,10 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
   @override
   Future<AdminBgResponse?> releaseKillSwitchFirewall({bool elevate = false}) async {
     final answer = await _askTunnelService((client) => client.releaseKillSwitch(Empty()));
-    if (answer != null || !elevate || !hasKillSwitchFirewall) return answer;
+    if (answer != null || !hasKillSwitchFirewall) return answer;
+    // no service, and none ever set the rule: nothing to ask an administrator for
+    if (killSwitchNeverSet(_tunnelServiceDataDir)) return AdminBgResponse(message: 'OK', killSwitchFirewall: false);
+    if (!elevate) return null;
     // launchd starts the tunnel service again after a crash; until it is back, the administrator
     // prompt removes the rule through the app's own command line
     // AppleScript quotes the program's path for the shell itself
@@ -524,7 +572,7 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
   }
 
   @override
-  Future<void> killSwitchChanged({required bool on, required bool allowLan}) async {
+  Future<void> killSwitchChanged({required bool on, required bool allowLan, required bool applePush}) async {
     if (!hasVpnProfile) return;
     try {
       await _methods.invokeMethod<void>('setKillSwitch', {'on': on, 'allowLan': allowLan});
@@ -549,7 +597,7 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
       own = ClientChannel(
         '127.0.0.1',
         port: _tunnelServicePort,
-        options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
+        options: ChannelOptions(credentials: serviceCredentials(readServiceCertificate(_tunnelServiceDataDir))),
       );
       client = HiddifyAdminBGClient(own, options: CallOptions(metadata: {'x-hiddify-secret': secret}));
     }
@@ -564,7 +612,8 @@ class CoreInterfaceMacOS extends CoreInterfaceDesktop {
   }
 
   static const _tunnelServicePort = 18020;
-  static const _tunnelServiceSecretPath = '/Library/Application Support/Hiddify/AdminBgService/data/control.secret';
+  static const _tunnelServiceDataDir = '/Library/Application Support/Hiddify/AdminBgService/data';
+  static const _tunnelServiceSecretPath = '$_tunnelServiceDataDir/control.secret';
 
   @override
   Future<void> dispose() async {

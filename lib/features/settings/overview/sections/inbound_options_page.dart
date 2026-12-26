@@ -7,6 +7,8 @@ import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/widget/lan_sharing_tile.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/features/settings/widget/proxy_secret_editor.dart';
+import 'package:hiddify/features/settings/widget/tun_excluded_ranges_tile.dart';
+import 'package:hiddify/features/settings/widget/tun_implementation_tile.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -54,29 +56,27 @@ class InboundOptionsPage extends HookConsumerWidget with AppLogger {
             icon: Icons.tune_rounded,
             presentChoice: (value) => value.present(t),
           ),
-          SwitchListTile.adaptive(
-            title: Text(text.strictRoute),
-            secondary: const Icon(Icons.merge_rounded),
-            value: killSwitch || ref.watch(ConfigOptions.strictRoute),
-            onChanged: killSwitch ? null : ref.read(ConfigOptions.strictRoute.notifier).update,
-          ),
-          // router mode needs nftables routing, so the core keeps it on there
-          if (PlatformUtils.isLinux)
+          // the TUN's own settings mean nothing to the proxy modes
+          if (vpn) ...[
             SwitchListTile.adaptive(
-              title: Text(text.autoRedirect),
-              subtitle: Text(text.autoRedirectHint),
-              secondary: const Icon(Icons.alt_route_rounded),
-              value: mode == ServiceMode.router || ref.watch(ConfigOptions.autoRedirect),
-              onChanged: mode == ServiceMode.router ? null : ref.read(ConfigOptions.autoRedirect.notifier).update,
+              title: Text(text.strictRoute),
+              secondary: const Icon(Icons.merge_rounded),
+              value: killSwitch || ref.watch(ConfigOptions.strictRoute),
+              onChanged: killSwitch ? null : ref.read(ConfigOptions.strictRoute.notifier).update,
             ),
-          ChoicePreferenceWidget(
-            selected: ref.watch(ConfigOptions.tunImplementation),
-            preferences: ref.watch(ConfigOptions.tunImplementation.notifier),
-            choices: TunImplementation.values,
-            title: text.tunImplementation,
-            icon: Icons.trip_origin_rounded,
-            presentChoice: (value) => value.present(t),
-          ),
+            // router mode needs nftables routing, so the core keeps it on there
+            if (PlatformUtils.isLinux)
+              SwitchListTile.adaptive(
+                title: Text(text.autoRedirect),
+                subtitle: Text(text.autoRedirectHint),
+                secondary: const Icon(Icons.alt_route_rounded),
+                value: mode == ServiceMode.router || ref.watch(ConfigOptions.autoRedirect),
+                onChanged: mode == ServiceMode.router ? null : ref.read(ConfigOptions.autoRedirect.notifier).update,
+              ),
+            // the kill switch keeps everything in the tunnel
+            TunExcludedRangesTile(killSwitch: killSwitch),
+            const TunImplementationTile(),
+          ],
           _GroupHeader(text.localProxy),
           ValuePreferenceWidget(
             value: mixedPort,
@@ -89,13 +89,15 @@ class InboundOptionsPage extends HookConsumerWidget with AppLogger {
             presentValue: localPort,
             trailing: SwitchPreferenceWidget(preference: ConfigOptions.enableMixedPort),
           ),
-          SwitchListTile.adaptive(
-            title: Text(text.localProxyInVpn),
-            subtitle: Text(text.localProxyInVpnHint),
-            secondary: const Icon(Icons.vpn_lock_rounded),
-            value: ref.watch(ConfigOptions.localProxyInVpn),
-            onChanged: ref.read(ConfigOptions.localProxyInVpn.notifier).update,
-          ),
+          // whether the local port opens in VPN mode: nothing to ask in the proxy modes, where it always does
+          if (vpn)
+            SwitchListTile.adaptive(
+              title: Text(text.localProxyInVpn),
+              subtitle: Text(text.localProxyInVpnHint),
+              secondary: const Icon(Icons.vpn_lock_rounded),
+              value: ref.watch(ConfigOptions.localProxyInVpn),
+              onChanged: ref.read(ConfigOptions.localProxyInVpn.notifier).update,
+            ),
           SwitchListTile.adaptive(
             title: Text(text.localProxyAuth),
             subtitle: Text(
@@ -120,6 +122,36 @@ class InboundOptionsPage extends HookConsumerWidget with AppLogger {
             validateInput: portApartFrom(mixedPort),
           ),
           const _ProxySecretTile(),
+          // who may use the shared ports, and on which networks (hiddify-core lan_sharing_guard.go)
+          ValuePreferenceWidget(
+            value: ref.watch(ConfigOptions.lanSharingAllowedIps),
+            preferences: ref.watch(ConfigOptions.lanSharingAllowedIps.notifier),
+            title: text.lanAllowedIps,
+            icon: Icons.devices_other_rounded,
+            presentValue: (value) => value.isEmpty ? text.lanAllowedIpsAll : value.join(', '),
+            formatInputValue: (value) => value.join(', '),
+            inputToValue: splitListInput,
+            validateInput: (input) => splitListInput(input).every(isIpOrCidr),
+          ),
+          // the system tells the Wi-Fi network to the core on Windows and Linux
+          if (PlatformUtils.isWindows || PlatformUtils.isLinux) ...[
+            ValuePreferenceWidget(
+              value: ref.watch(ConfigOptions.lanSharingTrustedWifi),
+              preferences: ref.watch(ConfigOptions.lanSharingTrustedWifi.notifier),
+              title: text.lanTrustedWifi,
+              icon: Icons.wifi_lock_rounded,
+              presentValue: (value) => value.isEmpty ? text.lanTrustedWifiAll : value.join('; '),
+              formatInputValue: (value) => value.join('; '),
+              inputToValue: (input) => input.split(';').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
+            ),
+            if (ref.watch(ConfigOptions.lanSharingTrustedWifi).isNotEmpty)
+              SwitchListTile.adaptive(
+                title: Text(text.lanTrustWired),
+                secondary: const Icon(Icons.settings_ethernet_rounded),
+                value: ref.watch(ConfigOptions.lanSharingTrustWired),
+                onChanged: ref.read(ConfigOptions.lanSharingTrustWired.notifier).update,
+              ),
+          ],
           if (tproxy || redirect || direct) _GroupHeader(text.otherPorts),
           if (tproxy)
             ValuePreferenceWidget(

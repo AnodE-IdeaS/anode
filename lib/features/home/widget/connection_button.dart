@@ -6,7 +6,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
-import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
@@ -19,6 +18,7 @@ import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/eclipse_button_painter.dart';
+import 'package:hiddify/features/home/widget/key_hold.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/connection_health.dart';
@@ -157,10 +157,6 @@ class ConnectionButton extends HookConsumerWidget {
         _ => Assets.images.disconnectNorouz,
       },
       useImage: today.day >= 19 && today.day <= 23 && today.month == 3,
-      // reduce animations stills only the light flowing round the button while connected; the
-      // radar, the connecting and disconnecting waves keep moving. The system's reduce motion
-      // stills the whole button.
-      reduceFlow: ref.watch(Preferences.reduceAnimations),
     );
     return button;
   }
@@ -228,6 +224,16 @@ class ConnectionButton extends HookConsumerWidget {
   }
 }
 
+/// The traffic the connect button's light shows while it stands still. Where only reduced motion
+/// stills it, it steps with the traffic, so it repaints only when the traffic changes a lot. In the
+/// background (a desktop window without focus, a low battery) it shows none and stays as it is: a
+/// light that stood still and then jumped with the traffic once a second looked as if the app lagged
+/// (#2975).
+@visibleForTesting
+EclipseTraffic stillLightTraffic(EclipseTraffic t, {required bool background}) => background
+    ? const EclipseTraffic()
+    : EclipseTraffic(down: (t.down * 4).round() / 4, up: (t.up * 4).round() / 4);
+
 class _ConnectionButton extends HookWidget {
   const _ConnectionButton({
     required this.look,
@@ -246,7 +252,6 @@ class _ConnectionButton extends HookWidget {
     required this.buttonColor,
     required this.image,
     required this.useImage,
-    required this.reduceFlow,
   });
 
   final _Look look;
@@ -284,12 +289,11 @@ class _ConnectionButton extends HookWidget {
   final AssetGenImage image;
   final bool useImage;
 
-  /// Reduce animations: while connected, the light round the button stands still, as it was when
-  /// it stopped, and only steps with the traffic; the logo stops breathing once it has settled.
-  /// The other looks keep their motion.
-  final bool reduceFlow;
-
   static const _size = 148.0;
+
+  /// The button is drawn a little smaller than its full design, so it leads the page without
+  /// filling it.
+  static const _compact = .85;
 
   /// Room round the button for its light.
   static const _glow = 110.0;
@@ -305,9 +309,6 @@ class _ConnectionButton extends HookWidget {
   /// ripple, the error's shake. What follows only drifts. A button that waits for a tap has only
   /// its colour to ease into, and nothing moves in it after.
   static double _settleAfter(EclipseLook look) => look == EclipseLook.idle ? 1 : 3;
-
-  static EclipseTraffic _stepped(EclipseTraffic t) =>
-      EclipseTraffic(down: (t.down * 4).round() / 4, up: (t.up * 4).round() / 4);
 
   static double _scaleFor(double height) =>
       _smallest + (1 - _smallest) * ((height - _smallFrom) / (_fullFrom - _smallFrom)).clamp(0.0, 1.0);
@@ -326,7 +327,7 @@ class _ConnectionButton extends HookWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final scale = _scaleFor(MediaQuery.sizeOf(context).height);
+    final scale = _compact * _scaleFor(MediaQuery.sizeOf(context).height);
     final clock = useMemoized(() => Stopwatch()..start());
     double now() => clock.elapsedMicroseconds / 1e6;
     // keyboard / TV remote focus: a ring round the button, so the face and its logo stay visible
@@ -408,11 +409,9 @@ class _ConnectionButton extends HookWidget {
     final busy = const {EclipseLook.starting, EclipseLook.waiting, EclipseLook.stopping}.contains(eclipseLook);
     final ambient = busy || allowed;
     final ticking = tickerOn && ambient;
-    // with reduce animations, and where the endless motion may not run (the window without focus,
-    // a low battery), the light stands still, as it was, and only steps with the traffic
+    // where the endless motion may not run (the window without focus, a low battery), the light
+    // stands still, as it was, and shows no traffic (see stillLightTraffic)
     final still = reduced || !ambient;
-    // reduce animations: connected shows the still light, after its own connect motion has played
-    final flowStill = reduceFlow && eclipseLook == EclipseLook.connected;
     // Once a look has settled, the light and the breathing move slowly enough for 20 fps; the
     // changes between looks keep 30. What a frame costs is mostly the frame itself, the whole
     // window drawn again, so this is a third less of it for as long as the app stays connected.
@@ -422,9 +421,8 @@ class _ConnectionButton extends HookWidget {
     // from a long wait to connected stopped the clock on the connect motion's first frame
     final calm = useValueListenable(settled) && now() - change.value.at > _settleAfter(eclipseLook);
     final interval = calm ? AmbientClock.decoration : AmbientClock.lively;
-    // still, nothing ticks; nor once connected has settled with the flowing light reduced, nor in
-    // a button that waits for a tap
-    final moving = !still && ticking && !(flowStill && calm) && !(eclipseLook == EclipseLook.idle && calm);
+    // still, nothing ticks; nor in a button that waits for a tap
+    final moving = !still && ticking && !(eclipseLook == EclipseLook.idle && calm);
     // counts the frames asked for: all it says is that the button is to be drawn again
     final frame = useValueNotifier(0);
     useEffect(() {
@@ -497,13 +495,12 @@ class _ConnectionButton extends HookWidget {
                                       previousColor: c.previousColor,
                                     ),
                                     radius: _size / 2,
-                                    // in steps, so it repaints only when the traffic changes a lot
-                                    traffic: still || flowStill ? _stepped(target) : light.traffic,
+                                    traffic: still ? stillLightTraffic(target, background: !ambient) : light.traffic,
                                     dark: theme.brightness == Brightness.dark,
                                     drawLogo: !useImage,
                                     logoOpacity: look == _Look.loading ? .38 : 1,
                                     pixelRatio: MediaQuery.devicePixelRatioOf(context),
-                                    simple: still || flowStill,
+                                    simple: still,
                                   ),
                                 );
                               },
@@ -516,21 +513,33 @@ class _ConnectionButton extends HookWidget {
                         onPointerDown: onHold == null ? null : (_) => hold.forward(),
                         onPointerUp: onHold == null ? null : (_) => hold.reverse(),
                         onPointerCancel: onHold == null ? null : (_) => hold.reverse(),
-                        child: Material(
-                          key: const ValueKey("home_connection_button"),
-                          shape: const CircleBorder(),
-                          color: Colors.transparent,
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: onTap,
-                            // a hold is not also a tap when it is let go
-                            onLongPress: onHold == null ? null : () {},
-                            onFocusChange: (value) => focused.value = value,
-                            focusColor: Colors.transparent,
-                            hoverColor: Colors.black.withValues(alpha: .05),
-                            highlightColor: Colors.black.withValues(alpha: .06),
-                            splashColor: Colors.black.withValues(alpha: .08),
-                            child: useImage ? Padding(padding: const EdgeInsets.all(36), child: image.image()) : null,
+                        // a keyboard's or a TV remote's key holds it as a finger does
+                        child: KeyHold(
+                          enabled: onHold != null,
+                          onHoldStart: hold.forward,
+                          onHoldEnd: () {
+                            // let go before the ring filled: the tap's hint says to hold on
+                            if (hold.value == 0 && !hold.isAnimating) return;
+                            hold.reverse();
+                            onTap?.call();
+                          },
+                          onHoldCancel: hold.reverse,
+                          child: Material(
+                            key: const ValueKey("home_connection_button"),
+                            shape: const CircleBorder(),
+                            color: Colors.transparent,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: onTap,
+                              // a hold is not also a tap when it is let go
+                              onLongPress: onHold == null ? null : () {},
+                              onFocusChange: (value) => focused.value = value,
+                              focusColor: Colors.transparent,
+                              hoverColor: Colors.black.withValues(alpha: .05),
+                              highlightColor: Colors.black.withValues(alpha: .06),
+                              splashColor: Colors.black.withValues(alpha: .08),
+                              child: useImage ? Padding(padding: const EdgeInsets.all(36), child: image.image()) : null,
+                            ),
                           ),
                         ),
                       ),

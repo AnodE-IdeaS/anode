@@ -212,7 +212,9 @@
         "cleared": "Temizlendi",
         "which": "Hangi proxy'ler",
         "shown": "Gösterilen ($n)",
-        "chosen": "Seçilen ($n)"
+        "chosen": "Seçilen ($n)",
+        "parallel": "Aynı anda proxy sayısı",
+        "parallelNote": "Birkaçını aynı anda test etmek daha hızlıdır, ancak internetinizi paylaşırlar ve her biri daha düşük hız gösterir. En doğru sonuç tek tek testtedir."
       },
       "single": {
         "share": "Paylaş",
@@ -267,6 +269,32 @@
           "footer": "Bu sayfa yalnızca TV'de “Profil ekle” açıkken ve yalnızca yerel ağında çalışır."
         }
       },
+      "qrImage": {
+        "button": "Ekrandaki QR",
+        "found": {
+          "one": "$n QR kod bulundu",
+          "other": "$n QR kod bulundu"
+        },
+        "add": {
+          "one": "$n profil ekle",
+          "other": "$n profil ekle"
+        },
+        "noCode": "QR kod bulunamadı",
+        "unreadable": "Görüntü okunamadı",
+        "failed": "Ekran görüntüsü alınamadı",
+        "permission": {
+          "title": "Ekran kaydına izin ver",
+          "message": "Sistem Ayarları’nda Hiddify’ı açın.",
+          "openSettings": "Ayarları aç"
+        }
+      },
+      "addFrom": {
+        "clipboardTip": "Bağlantı, yapılandırma veya QR kod görüntüsü · $shortcut",
+        "fileTip": "Profil dosyası veya QR kod görüntüsü",
+        "screenTip": "Ekranda bir QR kod seçin",
+        "clipboardEmpty": "Önce bir bağlantı, yapılandırma veya QR kod görüntüsü kopyalayın",
+        "fileEmpty": "Bu dosyada profil veya QR kod yok"
+      },
       "update": "Profili güncelle",
       "viewAllProfiles": "Tüm profilleri görüntüle",
       "activeProfileName": "Aktif profil adı: “${name}”",
@@ -285,22 +313,14 @@
         "copy": "Kopyala",
         "shareFile": "Paylaş",
         "saveFile": "Kaydet",
-        "tooLargeToCopy": "Pano için çok büyük: dosya olarak paylaşın veya kaydedin",
-        "toTv": {
-          "button": "TV'ye gönder",
-          "scanHint": "TV'de Hiddify'ı açın, profil eklemek için + düğmesine dokunun, sonra görünen kodu tarayın. İki cihaz da aynı Wi-Fi ağında olmalı.",
-          "sent": "Gönderildi. Eklemek için TV'de İçe aktar'a basın.",
-          "notTvCode": "Bu bir Hiddify TV kodu değil. Kodu göstermek için TV'de + düğmesine dokunarak profil ekleyin.",
-          "expired": "TV artık bu kodla bağlantı almıyor. TV'de profil ekleme ekranını yeniden açın ve yeni kodu tarayın.",
-          "busy": "TV'de çok fazla bağlantı bekliyor. Bunları TV'de içe aktarın veya silin, sonra tekrar deneyin.",
-          "unreachable": "TV'ye ulaşılamadı. Telefonun ve TV'nin aynı Wi-Fi ağında olduğundan emin olun."
-        }
+        "tooLargeToCopy": "Pano için çok büyük: dosya olarak paylaşın veya kaydedin"
       },
       "msg": {
         "save": {
           "success": "Profil kaydedildi"
         },
         "invalidUrl": "Geçersiz URL",
+        "skippedLinks": "Okunamayan yapılandırmalar: ${count}\n${reason}",
         "add": {
           "failure": "Profil eklenemedi"
         },
@@ -346,6 +366,7 @@
       "lastUpdate": "Son güncelleme",
       "form": {
         "nameHint": "Profil adı",
+        "nameOptionalHint": "İsteğe bağlı. Boş bırakılırsa abonelikten alınır",
         "emptyName": "İsim gerekli",
         "invalidUrl": "Geçersiz URL",
         "urlHint": "Tam yapılandırma URL'si",
@@ -359,6 +380,17 @@
         "adminPreferencePreferAdmin": "Her zaman yönetici izni kullan",
         "adminPreferencePreferNoAdmin": "Her zaman yönetici izni olmadan devam et",
         "adminPreferenceReset": "Yönetici izni için her seferinde sor"
+      },
+      "filter": {
+        "keepNames": "Yalnızca eşleşen adlar",
+        "dropNames": "Eşleşen adları kaldır",
+        "namesHint": "Her satıra bir tane: metin veya düzenli ifade",
+        "onlyThese": "Yalnızca bunlar",
+        "removeThese": "Bunları kaldır",
+        "noneLeft": "Filtre hiç proxy bırakmazsa hepsi kullanılır.",
+        "noneLeftNow": "Filtre hiç proxy bırakmıyor, bu yüzden hepsi kullanılıyor.",
+        "filteredOut": "Filtrelendi",
+        "filteredOutCount": "Filtrelenen: $count / $total. Bunlar profilde kalır ama kullanılmaz."
       }
     },
     "logs": {
@@ -426,9 +458,9 @@
         },
         "enableAnalytics": "Analizi aç",
         "enableAnalyticsMsg": "Uygulamayı iyileştirmeye yardımcı olmak için cihazınızdan analiz ve kilitlenme raporları gönderin",
-        "reduceAnimations": "Animasyonları azalt",
-        "reduceAnimationsMsg": "Bağlıyken bağlan düğmesinin etrafındaki ışığı sabit tutarak pil tasarrufu sağlar",
         "dynamicNotification": "Hızı bildirimde göster",
+        "externalControl": "Diğer uygulamalardan kontrol",
+        "externalControlMsg": "Kısayollar, Tasker ve diğer uygulamalar VPN’i bağlayıp kesebilir. Kapalıyken yalnızca Hiddify’ı açarlar.",
         "hapticFeedback": "Dokunsal geri bildirim",
         "alwaysOnVpn": "Her zaman açık VPN",
         "actionAtClosing": "Pencere kapatılırken",
@@ -625,9 +657,21 @@
         },
         "resolveDestination": "Hedefi çözümle",
         "ipv6Route": "IPv6",
+        "combineNetworks": "İnternet bağlantılarını birleştir",
+        "combineNetworksHint": "Proxy'lerinize ulaşmak için Wi-Fi, mobil veri ve Ethernet'i aynı anda kullanır. Wi-Fi bağlıyken de mobil veri harcar.",
         "ipv6RouteHelpTitle": "IPv6 neden kapalı?",
         "ipv6RouteTurnOnTitle": "IPv6 açılsın mı?",
         "ipv6RouteTurnOn": "Aç",
+        "defaultOutbound": "Diğer trafik",
+        "defaultOutboundHelp": "Yukarıdaki hiçbir kurala uymayan trafiğin nereye gideceği.\n\nProxy onu sunucunuz üzerinden gönderir. Doğrudan onu proxy olmadan gönderir; böylece proxy'yi yalnızca kurallarınızın proxy'ye gönderdiği trafik kullanır. Engelle onu reddeder; böylece yalnızca kurallarınızın proxy'ye veya doğrudan gönderdiği trafik bağlanabilir.\n\nProxy'yi yalnızca birkaç uygulama için kullanmak için \"Eşleşirse giden\" ayarı Proxy olan ve uygulamaların işlem adlarını içeren bir kural ekleyin, sonra bunu Doğrudan yapın. Adlar yine sunucunuz üzerinden çözülür.",
+        "defaultOutboundModes": {
+          "proxy": "Proxy",
+          "direct": "Doğrudan",
+          "block": "Engelle",
+          "proxyDescription": "Hiçbir kurala uymayan trafik proxy'den geçer",
+          "directDescription": "Proxy'yi yalnızca kurallarınızın gönderdiği trafik kullanır",
+          "blockDescription": "Hiçbir kurala uymayan trafik engellenir"
+        },
         "ipv6RouteHelp": "Çoğu proxy'nin çıkışında IPv6 yoktur.\n\nProxy'nin taşıyamadığı bir bağlantı açıldıktan hemen sonra kopar ve tarayıcılar onu IPv4 ile yeniden denemez; bu yüzden Google ve YouTube yüklenmez.\n\nAçıkken her proxy, bağlantı testinde bir kez denetlenir. IPv6 yalnızca onu taşıyan bir proxy üzerinden kullanılır; geri kalan her şey fark edilmeden IPv4 ile gider.\n\nIPv6 her zaman VPN'in içinden geçer, hiçbir zaman dışından değil.",
         "ipv6Modes": {
           "ipv4Only": "Kapalı (yalnızca IPv4)",
@@ -641,6 +685,8 @@
       "dns": {
         "title": "DNS",
         "remoteDns": "Uzak DNS",
+        "remoteDnsOnly": "Yalnızca uzak DNS’inizi kullan",
+        "remoteDnsOnlySubtitle": "Proxy üzerinden açılan siteler için yedek DNS sunucusu kullanılmaz. Sizinki yanıt vermezse bu siteler açılmaz.",
         "remoteDnsDomainStrategy": "Uzak DNS alan adı stratejisi",
         "directDns": "Giden sunucu çözümleyicisi (doğrudan)",
         "directDnsDomainStrategy": "Giden alan adı stratejisi",
@@ -676,6 +722,7 @@
           "system": "Sistem",
           "gvisor": "gVisor"
         },
+        "tunNotWithKillSwitch": "Sistem ve Karışık, kill switch ile çalışmaz",
         "mixedPort": "Proxy portu (SOCKS5/4, HTTP)",
         "tproxyPort": "Şeffaf proxy portu",
         "directPort": "Direct portu",
@@ -936,6 +983,8 @@
       "downloading": "İndiriliyor…",
       "installing": "Yükleyici başlatılıyor…",
       "allowInstall": "Açılan ayarlarda Hiddify'ın uygulama yüklemesine izin verin, sonra tekrar deneyin.",
+      "ready": "Güncelleme indirildi ve yüklenmeye hazır.",
+      "install": "Yükle",
       "failed": "Güncelleme yüklenemedi.",
       "openPage": "Sürüm sayfasını aç",
       "tryAgain": "Tekrar dene"
@@ -1117,6 +1166,21 @@
       "notEncrypted": "Günlükler şifrelenmedi",
       "title": "Hiddify geçen sefer çöktü",
       "msg": "Düzeltebilmemiz için rapor gönderin. Günlükler de eklenir.",
+      "closedByDeviceTitle": "Cihazınız Hiddify’ı kapattı",
+      "closedByDeviceMsg": "VPN durdu, ancak bu bir çökme değildi. Açık kalması için Hiddify’da pil tasarrufunu kapatın ve telefonunuzda varsa otomatik başlatmaya izin verin.",
+      "closedByDeviceSteps": {
+        "msg": "VPN de durdu. Bu bir çökme değildi. Açık kalmasına yardımcı olmak için:",
+        "recents": "Son uygulamalarda tutun",
+        "recentsMsg": "Hiddify’ı kaydırarak kapatmayın veya orada kilitleyin.",
+        "battery": "Pil",
+        "batteryMsg": "Hiddify’ın sınırsız çalışmasına izin verin.",
+        "batteryButton": "Optimizasyonu kapat",
+        "autostart": "Otomatik başlatma",
+        "autostartMsg": "Telefonunuzda bu ayar varsa izin verin.",
+        "appSettings": "Uygulama ayarlarını aç",
+        "sendReport": "Rapor gönder",
+        "dontShowAgain": "Bir daha gösterme"
+      },
       "sendHiddify": "Hiddify'a gönder",
       "sendHiddifyMsg": "Uygulama raporu kendisi yükler",
       "sent": "Rapor gönderildi. Teşekkürler!",
@@ -1134,10 +1198,13 @@
         "prepareFailed": "Rapor hazırlanamadı. Geri dönüp tekrar deneyin.",
         "uploading": "Yükleniyor…",
         "save": "Raporu kaydedin",
-        "saveDesktopMsg": "Nerede saklayacağınızı seçin",
-        "saveMobileMsg": "Menüden Save to Files veya Downloads'u seçin",
+        "saveMsg": "Nerede saklayacağınızı seçin",
         "openBot": "Destek botunu açıp Start'a dokunun",
         "openBotButton": "Botu aç",
+        "sendToBot": "Raporu bota gönderin",
+        "sendToBotMsg": "Menüden Telegram'ı, ardından botu seçin",
+        "sendTelegram": "Telegram'a gönder",
+        "download": "İndir",
         "openMail": "E-posta uygulamanızı açın",
         "openMailMsg": "Konusu doldurulmuş, $address adresine yeni bir ileti",
         "openMailButton": "E-postayı aç",
@@ -1292,6 +1359,12 @@
     "errorDetails": "Hata ayrıntıları",
     "reconnect": "Yeniden bağlan",
     "reconnectMsg": "Değişiklikleri uygulamak için yeniden bağlanılıyor…",
+    "forwarding": {
+      "title": "Windows’taki IP iletme VPN’i engelliyor",
+      "message": "“${adapter}” için açık. Kapatırsanız bu bağdaştırıcıdaki mobil etkin nokta ve internet paylaşımı durur. Bağlantıyı kestiğinizde Hiddify yeniden açar.",
+      "turnOff": "Kapat",
+      "failed": "IP iletme kapatılamadı. Windows Ayarları’nda mobil etkin noktayı kapatıp yeniden deneyin."
+    },
     "health": {
       "title": "Bağlantı kontrolü",
       "allGood": "Trafiğiniz geçiyor",

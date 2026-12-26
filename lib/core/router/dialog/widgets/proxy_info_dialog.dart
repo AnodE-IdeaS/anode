@@ -163,30 +163,41 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
           ),
         ),
       ),
+      // One row, not an OverflowBar of two children: on a 360-wide phone the bar wraps Close
+      // onto the next line. Four labelled buttons don't fit either (#2855).
+      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 12),
       actions: [
-        if (!const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase()))
-          TextButton.icon(
-            onPressed: () => ServiceCheckDialog.show(
-              context,
-              tag: proxy.tag,
-              name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
-            ),
-            icon: const Icon(Icons.fact_check_outlined, size: 18),
-            label: Text(t.dialogs.proxyInfo.services),
-          ),
-        if (canShare) ...[
-          TextButton.icon(
-            onPressed: () => _edit(context, ref, proxy),
-            icon: const Icon(Icons.edit_rounded, size: 18),
-            label: Text(t.pages.proxies.single.edit),
-          ),
-          TextButton.icon(
-            onPressed: () => _share(ref, proxy),
-            icon: const Icon(Icons.ios_share_rounded, size: 18),
-            label: Text(t.pages.proxies.single.share),
-          ),
-        ],
-        TextButton(onPressed: context.pop, child: Text(t.common.close)),
+        Row(
+          children: [
+            if (!const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase()))
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => ServiceCheckDialog.show(
+                  context,
+                  tag: proxy.tag,
+                  name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
+                ),
+                icon: const Icon(Icons.fact_check_outlined),
+                tooltip: t.dialogs.proxyInfo.services,
+              ),
+            if (canShare) ...[
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _edit(context, ref, proxy),
+                icon: const Icon(Icons.edit_rounded),
+                tooltip: t.pages.proxies.single.edit,
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _share(ref, proxy),
+                icon: const Icon(Icons.ios_share_rounded),
+                tooltip: t.pages.proxies.single.share,
+              ),
+            ],
+            const Spacer(),
+            TextButton(onPressed: context.pop, child: Text(t.common.close)),
+          ],
+        ),
       ],
     );
   }
@@ -287,7 +298,8 @@ class _Header extends ConsumerWidget {
     };
     return Row(
       children: [
-        IPCountryFlag(countryCode: proxy.ipinfo.countryCode, organization: proxy.ipinfo.org, size: 48),
+        // whose country, as the proxies page shows it: the server's and the exit's when they differ
+        proxyCountryFlag(proxy.flagCountries(ref.watch(proxyFlagNotifierProvider)), size: 48),
         const Gap(12),
         Expanded(
           child: Column(
@@ -303,9 +315,10 @@ class _Header extends ConsumerWidget {
                 spacing: 6,
                 runSpacing: 4,
                 children: [
+                  // how it stands first, then what it is
+                  _Chip(text: status, color: color, dot: true),
                   if (proxy.typeWithoutStatus.isNotEmpty)
                     _Chip(text: proxy.typeWithoutStatus, color: s.onSurfaceVariant),
-                  _Chip(text: status, color: color, dot: true),
                 ],
               ),
             ],
@@ -365,10 +378,18 @@ class OutboundInfoWidget extends ConsumerWidget {
     final theme = Theme.of(context);
     final proxy = outboundInfo;
     final ip = proxy.ipinfo;
+    // where its server is, beside where it exits, as the flag in the header may show it (#2837)
+    final serverCountry = proxy.serverInfo?.countryCode ?? '';
     final server = proxy.host.isEmpty ? '' : (proxy.port == 0 ? proxy.host : '${proxy.host}:${proxy.port}');
     final rows = [
       if (ip.ip.isNotEmpty) (Icons.public_rounded, info.ip, ip.ip),
-      if (ip.countryCode.isNotEmpty) (Icons.flag_outlined, info.country, ip.countryCode),
+      if (serverCountry.isNotEmpty) (Icons.flag_outlined, t.pages.proxies.ipInfo.serverCountry, serverCountry),
+      if (ip.countryCode.isNotEmpty)
+        (
+          Icons.flag_outlined,
+          serverCountry.isEmpty ? info.country : t.pages.proxies.ipInfo.exitCountry,
+          ip.countryCode,
+        ),
       if (ip.org.isNotEmpty) (Icons.business_outlined, info.organization, ip.org),
       if (server.isNotEmpty) (Icons.dns_outlined, info.server, server),
       if (proxy.tag != proxy.tagDisplay) (Icons.sell_outlined, info.fullTag, proxy.tag),
@@ -549,6 +570,8 @@ class _Speeds extends ConsumerWidget {
         failed: value < 0,
         cached: download ? proxy.downloadSpeedCached : proxy.uploadSpeedCached,
         testing: download ? proxy.downloadTesting : proxy.uploadTesting,
+        queued: download ? proxy.downloadQueued : proxy.uploadQueued,
+        queuedLabel: t.pages.proxies.upload.queued,
         hint: proxy.isGroup ? null : info.tapToTest,
         onTap: proxy.isGroup
             ? null
@@ -581,9 +604,10 @@ class _Speeds extends ConsumerWidget {
   }
 }
 
-/// One measure: its icon and name, then the value in its color, a spinner while it is tested, or
-/// what a tap does before the first test. A value from an earlier run ([cached]) is faded, as in the
-/// proxy list, until a test of this run replaces it.
+/// One measure: its icon and name, then the value in its color, a spinner while it is tested, an
+/// hourglass while its test waits for its turn ([queued]), or what a tap does before the first test.
+/// A value from an earlier run ([cached]) is faded, as in the proxy list, until a test of this run
+/// replaces it.
 class _SpeedTile extends StatelessWidget {
   const _SpeedTile({
     required this.icon,
@@ -594,6 +618,8 @@ class _SpeedTile extends StatelessWidget {
     required this.failed,
     this.cached = false,
     this.testing = false,
+    this.queued = false,
+    this.queuedLabel,
     this.hint,
     this.onTap,
     this.onLongPress,
@@ -607,6 +633,10 @@ class _SpeedTile extends StatelessWidget {
   final bool failed;
   final bool cached;
   final bool testing;
+
+  /// the test waits for its turn: the core measures a few proxies at once
+  final bool queued;
+  final String? queuedLabel;
   final String? hint;
 
   static const _cachedOpacity = .45;
@@ -624,6 +654,11 @@ class _SpeedTile extends StatelessWidget {
         key: const ValueKey('testing'),
         dimension: 22,
         child: CircularProgressIndicator(strokeWidth: 2.4, color: s.primary),
+      ),
+      _ when queued => Semantics(
+        key: const ValueKey('queued'),
+        label: queuedLabel,
+        child: SpeedTestQueuedIcon(size: 22, color: s.primary),
       ),
       // a long reading shrinks to fit the tile
       (_, final value?, _) => Opacity(
@@ -668,7 +703,7 @@ class _SpeedTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: testing ? null : onTap,
+        onTap: testing || queued ? null : onTap,
         onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),

@@ -36,10 +36,24 @@ enum BuiltinRule {
   String get key => 'builtin:$name';
 
   /// The names built-in rules were saved under before, each with the rule it is now.
-  static const _formerKeys = {'builtin:appleDirect': systemDirect};
+  static const _formerKeys = {_appleDirectKey: systemDirect};
+
+  /// The name [systemDirect] was saved under while it held only Apple's services.
+  static const _appleDirectKey = 'builtin:appleDirect';
 
   static BuiltinRule? of(Rule rule) =>
       values.where((builtin) => builtin.key == rule.name).firstOrNull ?? _formerKeys[rule.name];
+
+  /// Whether [rule], a saved built-in rule, keeps its switch. One saved under a former name keeps it only where
+  /// that name still means the same rule: Apple's services were on by default on every platform, and the rule
+  /// is Android's, Microsoft's or Linux's services elsewhere, which the user never turned on.
+  static bool keepsSwitch(Rule rule) => switch (rule.name) {
+    _appleDirectKey => switch (defaultTargetPlatform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    },
+    _ => true,
+  };
 
   String present(Translations t, Region region) => switch (this) {
     bypassLan => t.pages.settings.routing.builtinRules.bypassLan,
@@ -185,7 +199,7 @@ class RulesNotifier extends _$RulesNotifier with AppLogger {
       if (builtin == null) {
         rules.add(rule);
       } else if (missing.remove(builtin)) {
-        rules.add(builtin.rule..enabled = rule.enabled);
+        rules.add(builtin.rule..enabled = BuiltinRule.keepsSwitch(rule) ? rule.enabled : builtin.enabledByDefault);
       }
     }
     return _updateListOrder([
@@ -204,14 +218,15 @@ class RulesNotifier extends _$RulesNotifier with AppLogger {
 
   /// A copy of a rule, placed right after the original and open to any change: the way to tailor a
   /// built-in rule, which itself cannot be edited. Returns the copy's list order.
-  Future<int> duplicateRule(int listOrder) async {
+  /// A copy of a built-in rule is named [builtinName], the name the list shows for the original.
+  Future<int> duplicateRule(int listOrder, {String? builtinName}) async {
     final current = state;
     final index = current.indexWhere((element) => element.listOrder == listOrder);
     if (index == -1) return listOrder;
     final source = current[index];
     final builtin = BuiltinRule.of(source);
     final copy = source.deepCopy()
-      ..name = builtin == null ? '${source.name} (2)' : builtin.name
+      ..name = builtin == null ? '${source.name} (2)' : builtinName ?? builtin.name
       ..enabled = false;
     state = _updateListOrder([...current.sublist(0, index + 1), copy, ...current.sublist(index + 1)]);
     await _updateFile();

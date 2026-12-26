@@ -1,5 +1,6 @@
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
@@ -9,6 +10,7 @@ import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/notifier/config_option/config_option_notifier.dart';
 import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_notifier.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -185,6 +187,12 @@ class SettingsPage extends HookConsumerWidget {
             icon: Icons.content_cut_rounded,
             namedLocation: context.namedLocation('tlsTricks'),
           ),
+          SettingsSection(
+            title: t.pages.settings.advanced.title,
+            icon: Icons.construction_rounded,
+            subtitle: Text(t.pages.settings.advanced.subtitle),
+            namedLocation: context.namedLocation('advanced'),
+          ),
           if ((PlatformUtils.isIOS || PlatformUtils.isMacOS) &&
               ref.watch(hiddifyCoreServiceProvider).core.hasVpnProfile)
             Material(
@@ -192,7 +200,14 @@ class SettingsPage extends HookConsumerWidget {
                 title: Text(t.pages.settings.resetTunnel),
                 leading: const Icon(Icons.autorenew_rounded),
                 onTap: () async {
-                  await ref.read(resetTunnelNotifierProvider.notifier).run();
+                  final notifications = ref.read(inAppNotificationControllerProvider);
+                  final error = await ref.read(resetTunnelNotifierProvider.notifier).run();
+                  if (error == null) return;
+                  notifications.showErrorToast(
+                    error == HiddifyCoreService.vpnPermissionRefused
+                        ? t.errors.connectivity.missingVpnPermission
+                        : error,
+                  );
                 },
               ),
             ),

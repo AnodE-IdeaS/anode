@@ -104,12 +104,14 @@ class RocketDataPage extends HookConsumerWidget {
         RocketGroup(
           header: 'Tools',
           children: [
+            RocketRow(icon: Icons.swap_vert_rounded, title: t.pages.connections.title, onTap: () => context.goNamed('connections')),
             RocketRow(icon: Icons.description_outlined, title: t.pages.logs.title, onTap: () => context.goNamed('logs')),
             RocketRow(
               icon: Icons.monitor_heart_outlined,
               title: 'Connection health',
               onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showConnectionHealth(),
             ),
+            RocketRow(icon: Icons.network_check_rounded, title: 'Network check', onTap: () => context.goNamed('networkCheck')),
             RocketRow(icon: Icons.view_list_rounded, title: t.pages.proxies.title, onTap: () => context.goNamed('proxies')),
             RocketRow(icon: Icons.policy_outlined, title: t.pages.leakTest.title, onTap: () => context.goNamed('leakTest')),
             RocketRow(

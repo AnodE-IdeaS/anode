@@ -1,94 +1,225 @@
+<p align="right"><a href="README.fa.md">فارسی</a> · <b>English</b></p>
+
 # AnodE
 
-A proxy client for **Android, iOS, macOS, Windows, Linux, OpenWrt routers and LG TVs (webOS)**, laid out like Shadowrocket. It runs the Hiddify engine, so it speaks every protocol that engine has. Each subscription shows its usage, as Karing does.
+**AnodE is a cross-platform proxy client** for **Android, iOS, macOS, Windows, Linux, OpenWrt routers, and LG TVs (webOS)**, redesigned with a **Shadowrocket-style interface** and **Karing-style subscription usage**.
 
-AnodE is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) and keeps Hiddify's engine, platform code and features. The interface is new.
+It is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) powered by **hiddify-core / sing-box**, so it speaks every protocol Hiddify and [F-UI](https://github.com/rahaanet2025/f-ui) support — including **Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**, **VLESS Reality / XHTTP**, **Hysteria2**, **TUIC**, **AnyTLS**, **DNSTT**, **Aether**, **SSTP**, **IKEv2**, and **WireGuard / WARP / MASQUE**. Every proxy inbound inside every subscription sits right in front on the Home screen, ready to inspect, ping, and choose **before** you connect.
 
-## Download
+- [Credits](#credits)
+- [AnodE vs Hiddify — what is different?](#anode-vs-hiddify--what-is-different)
+- [Download and install](#download-and-install)
+- [Supported protocols](#supported-protocols)
+- [Changelog](#changelog)
+- [For developers](#for-developers)
 
-Get the [latest release](https://github.com/rahaanet2025/anode/releases/latest).
+---
+
+## Credits
+
+AnodE is built on the work of the open-source community. Thank you to:
+
+| Project | Author | What AnodE uses | Licence |
+|---|---|---|---|
+| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.1` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
+| [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
+| [F-UI](https://github.com/rahaanet2025/f-ui) | rahaanet2025 | Companion server panel; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in F-UI (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
+| [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
+| [Flutter](https://flutter.dev) | Google | Cross-platform UI framework for Android, iOS, Windows, macOS, and Linux | BSD-3-Clause |
+| [OpenWrt LuCI](https://github.com/openwrt/luci) | OpenWrt | Web interface framework for `luci-app-anode` on OpenWrt routers | Apache-2.0 |
+
+AnodE is non-commercial (no sales, no ads) and is not affiliated with or endorsed by Hiddify, Shadowrocket, or Karing. Please report issues with AnodE in this repository rather than upstream.
+
+---
+
+## AnodE vs Hiddify — what is different?
+
+AnodE keeps **everything under the hood from Hiddify** — the `hiddify-core` / `sing-box` engine, routing rules, DNS settings, TLS tricks, WARP & Psiphon chains, kill switch, per-app routing, deep links, system tray, home-screen widgets, and app shortcuts — while replacing the daily workflow and adding privacy, router, and TV capabilities.
+
+### 1. Shadowrocket 4-tab layout with every proxy in front
+
+In stock Hiddify, the Home screen shows a single large connect button and active profile card; seeing or switching individual servers requires opening a separate **Proxies** page, which is only populated while connected.
+
+AnodE replaces the navigation with **four consistent tabs on every screen size** (mobile, tablet, and desktop):
+
+- **Home:** the connect switch (showing the chosen proxy both before and during connection), **Global Routing** (`Rule` or `Proxy`), **Connectivity Test**, a live **search & sort toolbar** (filter by server name, country, or protocol; expand/collapse all; sort by ping), and **every subscription unfolded by default** with all of its proxy inbounds right in front. Each row displays its country flag, server name, clear protocol/transport badge (for example `SUDOKU / WS`, `MIERU / TCP · FRAG`, `TRUSTTUNNEL / QUIC`, `COTTENDNS / DNS`, `SOAR / DNS`), latency, and an info button opening a rich **Node Details** sheet (with single-proxy **Share / QR**, **Test**, and **Connect / Use**).
+- **Config:** manage all subscriptions and single-link profiles, add from clipboard / QR / URL / file, edit, refresh, or reorder.
+- **Data:** live session runtime, connection counter, total traffic, real-time speed, engine memory, subscription usage bar, plus quick access to **Live Connections**, **Logs**, **Connection Health**, **Network Check**, **Leak Test**, and the engine's proxy groups.
+- **Settings:** Hiddify's complete settings (routing, DNS, TLS tricks, chains, kill switch, per-app split tunneling, device info, appearance, and updates).
+
+### 2. Pick any proxy before connecting (no waiting)
+
+In Hiddify, you normally press Connect first and wait for the engine to pick a server before you can switch nodes.
+
+In AnodE, you can tap **any individual proxy** inside **any subscription** — or choose **Auto (Lowest Ping)** — **while still disconnected**:
+
+- The selected row highlights immediately with a subtle tint and Shadowrocket orange indicator dot, and appears right inside the top Connect card.
+- When you flip the switch (or reconnect, or switch profiles), `rocketProxySyncProvider` tells the core to use that exact outbound immediately — automatically matching both exact tags and `hiddify-core`'s `§ N` renumbered tags.
+
+### 3. Karing-style subscription usage & offline pings
+
+- **Usage at a glance:** directly under each subscription header on Home (and mirrored in the Data tab), AnodE shows node count, upload, download, total quota, remaining days / expiry date, a color-coded progress bar, and one-tap **per-subscription ping** and **refresh** buttons.
+- **Pings without connecting:** while disconnected, **Connectivity Test** measures a direct TCP handshake to every server in the list (and cleanly labels UDP-only and DNS-tunnel nodes such as `UDP` or `DNS` instead of showing bogus timeouts). While connected, it runs `hiddify-core`'s real URL test through the active tunnel.
+
+### 4. Streamlined F-UI protocol experience
+
+AnodE is tuned to work out of the box with [F-UI](https://github.com/rahaanet2025/f-ui) subscriptions (sing-box JSON and share links):
+
+- **Sudoku:** parses `http_mask` modes (`WS`, `STREAM`, `POLL`, `AUTO`, `TCP`), `table_type`, `aead_method`, `path_root`, `enable_pure_downlink`, and custom byte tables.
+- **Mieru:** parses `portBindings` (TCP/UDP), `portRange` (running offline TCP ping against the start port), `multiplexing`, and `tcp_fragment` (`MIERU / TCP · FRAG`).
+- **TrustTunnel:** distinguishes HTTP/3 (`TRUSTTUNNEL / QUIC`) and HTTP/2 (`TRUSTTUNNEL / H2`) and displays domain/SNI details.
+- **CottenDNS / MasterDnsVPN & Soar:** parses `masterdns` and `soar` links and JSON outbounds with clear `DNS` badges and tunnel-domain metadata.
+- **Internal outbound filtering:** automatically hides non-server sing-box entries (`balancer`, `fallback`, `hinvalid`, `hlazy`, `*-server`) so your server list stays clean.
+
+### 5. OpenWrt router & LG webOS TV support
+
+Hiddify targets phones and desktops. AnodE extends the same experience to your home network:
+
+- **OpenWrt (`luci-app-anode`):** a one-line installer sets up `hiddify-core` and a native **LuCI → Services → AnodE** page on OpenWrt 21.02+ routers with subscription management, usage display, **Router mode** (whole LAN) or **Proxy mode** (port `12334`), automatic fastest-server selection, and logs.
+- **AnodE TV (`AnodE-webOS-TV.ipk`):** because LG webOS does not provide a VPN API to apps, AnodE TV acts as a native remote control for AnodE running on your OpenWrt router — letting you connect/disconnect, switch Router/Proxy mode, restart the core, and check subscription usage from your couch.
+
+### 6. Independent identity, privacy & iOS sideloading
+
+- **Side-by-side install:** AnodE uses its own app name, icon (generated from a single source in `tool/anode/icon.webp.b64`), and Android package ID (`app.anode.client`), so it installs cleanly alongside Hiddify without replacing it.
+- **Zero traffic to Hiddify's servers:** no Telegram channel pop-ups, crash reports are saved or shared locally (never uploaded to Hiddify's backend), and update checks read only from this repository's GitHub Releases.
+- **Sideloading-friendly iOS IPA:** dynamic provisioning-profile App Group discovery and dynamic Packet Tunnel bundle-ID lookup prevent launch crashes when you re-sign `AnodE-iOS-unsigned.ipa` with your own certificate or signing tool.
+
+### 7. Clean patch-overlay repository
+
+Upstream Hiddify files remain untouched in git. Every AnodE modification is isolated in `lib/features/rocket/`, `openwrt/`, `webos/`, and declarative patch lists (`tool/anode/patches.json` and `tool/anode/patches-ios.json`), so pulling new upstream Hiddify releases stays predictable and verifiable.
+
+### Side-by-side comparison
+
+| Area | Hiddify (upstream) | AnodE |
+|---|---|---|
+| **Navigation & layout** | Adaptive layout (Home, Proxies, Connections, Settings, Logs, About) | Consistent 4-tab Shadowrocket layout (**Home**, **Config**, **Data**, **Settings**) on every platform |
+| **Proxy list visibility** | Proxies live on a separate tab populated after connecting | Every subscription starts **unfolded on Home** with all proxies visible immediately |
+| **Choosing a proxy** | Connect first, then switch proxy | Tap **any proxy** (or **Auto**) in any subscription **before connecting** |
+| **Search, sort & details** | Proxy filter inside the Proxies page while connected | Live Home search (name/country/protocol), expand/collapse all, sort by ping, and Node Details with single-proxy **Share / QR** — online or offline |
+| **Offline latency test** | URL test requires an active connection | Direct TCP ping while disconnected (marking `UDP`/`DNS` cleanly); real core URL test while connected |
+| **Subscription usage** | Shown inside profile card / details | Karing-style usage bar, node count, upload/download/total, expiry, per-sub ping & refresh on every subscription |
+| **F-UI protocol UI** | Supported in core; generic labels in UI | Dedicated badges & metadata for **Sudoku**, **Mieru** (incl. TCP fragment & port range), **TrustTunnel**, **CottenDNS**, **Soar**, **DNSTT**, **Aether**, **SSTP**, **IKEv2** |
+| **Router & LG TV** | Not included | Built-in **OpenWrt LuCI** package + **AnodE TV** (LG webOS 4+ remote) |
+| **App ID & coexistence** | `app.hiddify.com` | `app.anode.client` — installs side-by-side with Hiddify |
+| **Telemetry & prompts** | Telegram channel prompt, upstream update & crash endpoints | Nothing sent to Hiddify's servers; no Telegram prompt; local-only crash export; updates from `rahaanet2025/anode` |
+| **iOS unsigned IPA** | Fixed bundle/App Group identifiers | Dynamic App Group & Packet Tunnel bundle-ID resolution for painless re-signing |
+| **Engine, routing & features** | `hiddify-core` / `sing-box`, routing, DNS, TLS tricks, chains, kill switch, widgets | **100% preserved** and kept synced with upstream Hiddify `main` |
+
+---
+
+## Download and install
+
+Get the latest builds from the [Releases page](https://github.com/rahaanet2025/anode/releases/latest) (all packages are verified in `SHA256SUMS`).
 
 | Platform | File | Notes |
 |---|---|---|
-| Android 7+ (phones, tablets, Android TV) | `AnodE-Android-arm64.apk` (most phones), `-arm7`, `-x86_64`, `-universal` | |
-| Windows 10/11 | `AnodE-Windows-Setup-x64.exe`, or `AnodE-Windows-Portable-x64.zip` | Not code-signed. If SmartScreen warns, choose "More info", then "Run anyway". |
-| macOS 12+ | `AnodE-MacOS.dmg` | Ad hoc signed. The first time, right-click the app and choose Open. |
-| Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` | |
-| iOS / iPadOS | `AnodE-iOS-unsigned.ipa` | You have to sign it yourself, with TrollStore, AltStore/SideStore, Sideloadly, ESign or a signing service. VPN apps need a paid Apple developer account; a free account can't sign the network extension. |
-| OpenWrt 21.02+ (any CPU) | `anode-openwrt-install.sh` | Installs the engine and a LuCI page. See below. |
-| LG TV (webOS 4+) | `AnodE-webOS-TV.ipk` | AnodE TV: the remote of AnodE on your router. See below. |
+| **Android 7+** (phones, tablets, Android TV / Google TV) | `AnodE-Android-arm64.apk` (most devices), `-arm7`, `-x86_64`, `-universal` | Signed with a permanent release keystore so future updates install directly over older versions. |
+| **Windows 10 / 11** | `AnodE-Windows-Setup-x64.exe` or `AnodE-Windows-Portable-x64.zip` | Not EV code-signed. If SmartScreen warns, choose **More info** → **Run anyway**. |
+| **macOS 13+** | `AnodE-MacOS.dmg` / `AnodE-MacOS.pkg` | Ad-hoc signed. On first launch, right-click the app and choose **Open**. |
+| **Linux (x64 & arm64)** | `.AppImage`, `.deb`, `.rpm` | Choose `x64` for standard PCs or `arm64` for ARM boards/laptops. |
+| **iOS / iPadOS** | `AnodE-iOS-unsigned.ipa` | Sign it yourself with TrollStore, AltStore/SideStore, Sideloadly, ESign, or a signing service. Network Extensions (VPN) require a paid Apple Developer certificate; free Apple IDs cannot sign the VPN extension. |
+| **OpenWrt 21.02+** (any CPU) | `anode-openwrt-install.sh` or `luci-app-anode_*_all.ipk` | Installs `hiddify-core` and a LuCI management page. See below. |
+| **LG TV (webOS 4+)** | `AnodE-webOS-TV.ipk` | **AnodE TV**: remote control for AnodE on your OpenWrt router. See below. |
 
 ### OpenWrt
+
+Run this one-line installer over SSH on your router:
 
 ```sh
 sh -c "$(wget -qO- https://github.com/rahaanet2025/anode/releases/latest/download/anode-openwrt-install.sh)"
 ```
 
-Then open **LuCI → Services → AnodE**, paste your subscription link and connect. In Router mode the whole network behind the router goes through the server. In Proxy mode only the proxy port on 12334 does. The router picks the fastest server of the subscription by itself.
+Then open **LuCI → Services → AnodE**, paste your subscription URL, and connect. In **Router mode**, the entire LAN behind the router is tunneled; in **Proxy mode**, only traffic sent to port `12334` is tunneled. The router automatically picks the fastest server in the subscription.
 
 ### LG TVs (webOS)
 
-webOS gives apps no VPN, so no app can tunnel an LG TV by itself. AnodE runs on the router instead: in Router mode the whole home goes through the server, the TV too.
+webOS provides no system VPN API for apps, so no TV app can tunnel an LG TV on its own. Instead, run AnodE on your OpenWrt router in **Router mode** (which covers the TV automatically) and install **AnodE TV** as its remote control:
 
-**AnodE TV** is the remote for that, in the same layout as the app:
-- connect and disconnect
-- Router or Proxy mode
-- restart the engine
-- the subscription's upload, download, total and expiry
+- Connect and disconnect the router VPN
+- Switch between **Router** and **Proxy** modes
+- Restart the engine
+- View subscription upload, download, total quota, and expiry
 
-It reaches the router through the router's own web API, with the LuCI user and password.
+AnodE TV talks to your router's local LuCI web API using your router's LuCI username and password. Install it via LG's [Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) app (`ares-install AnodE-webOS-TV.ipk`) or Homebrew Channel on rooted TVs. Android TV and Google TV devices can install the standard Android APK directly.
 
-To install it, use the [Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) app and `ares-install AnodE-webOS-TV.ipk`, or Homebrew Channel on a rooted TV. AnodE TV has no proxy code in it, so it can be sent to the LG Content Store through LG Seller Lounge, which needs a seller account.
+---
 
-Android TV and Google TV run the Android APK.
+## Supported protocols
 
-## Protocols
+Powered by `hiddify-core` (`v6.2.1` / `sing-box`), AnodE speaks every protocol shipped in both **Hiddify** and **F-UI**:
 
-The engine is hiddify-core (v6.2.1 / sing-box). It speaks every protocol shipped in Hiddify and F-UI:
+| Category | Protocols |
+|---|---|
+| **F-UI & anti-censorship** | **Sudoku** (HTTP mask: `ws` / `stream` / `poll` / `auto` / `tcp`, custom byte tables, AEAD), **Mieru** (TCP/UDP, port ranges, multiplexing, TCP fragment), **TrustTunnel** (HTTP/2 over TCP & HTTP/3 over QUIC), **CottenDNS / MasterDnsVPN** (`masterdns` DNS tunnel), **Soar** (Ed25519 DNS tunnel), **DNSTT**, **Aether** |
+| **Modern proxies** | **VLESS** (Reality, XTLS Vision, WS, gRPC, HTTPUpgrade, XHTTP), **VMess**, **Trojan**, **Shadowsocks** (incl. 2022), **ShadowTLS**, **Hysteria**, **Hysteria2**, **TUIC**, **Juicity**, **ShadowQUIC**, **NaïveProxy** (H2 / QUIC), **AnyTLS**, **Snell** |
+| **VPN & other tunnels** | **WireGuard**, **AmneziaWG**, **WARP**, **MASQUE**, **SSTP**, **IKEv2**, **OpenVPN**, **OpenConnect**, **SSH**, **Tor**, **Psiphon**, **Tailscale**, **HTTP**, **SOCKS** |
+| **Import formats** | Subscriptions (**sing-box JSON**, **Clash / Clash.Meta YAML**, **Xray JSON**, **base64** link lists) and single links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `tuic://`, `mierus://`, `tt://`, `masterdns://`, `soar://`, `wg://`, `.ovpn`, `.conf`, `.zip`) |
 
-VLESS (Reality, XTLS Vision, WS, gRPC, HTTPUpgrade, XHTTP), VMess, Trojan, Shadowsocks (2022 included), ShadowTLS, Hysteria, Hysteria2, TUIC, Juicity, ShadowQUIC, NaïveProxy, AnyTLS, **Mieru** (TCP/UDP, port ranges, multiplexing, TCP fragment), **Sudoku** (HTTP mask: ws/stream/poll/auto, custom tables), **TrustTunnel** (HTTP/2 and HTTP/3 QUIC), **CottenDNS / MasterDnsVPN** (DNS tunnel), **Soar** (DNS tunnel), **DNSTT**, **Aether**, **SSTP**, **IKEv2**, Snell, SSH, WireGuard, AmneziaWG, WARP, MASQUE, Tor, Psiphon, OpenVPN, OpenConnect, HTTP and SOCKS.
+---
 
-These import from subscriptions (base64, sing-box JSON, Clash/Clash.Meta YAML, Xray JSON) or from single links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `tuic://`, `mierus://`, `tt://`, `masterdns://`, `soar://`, `wg://`, ...).
+## Changelog
 
-## What is different from Hiddify
+Every release updates both this file and [README.fa.md](README.fa.md); CI automatically enforces matching changelog entries and publishes them to the GitHub Release notes.
 
-- **Four tabs on every layout: Home, Config, Data and Settings.**
-  - **Home** has the connect switch (showing the selected proxy before and during connection), Global Routing (Rule or Proxy), Connectivity Test, and a live search & sort toolbar.
-  - Below them, **every subscription starts unfolded** with all of its proxy inbounds right in front—each showing its flag, protocol/transport (including `SUDOKU / WS`, `MIERU / TCP · FRAG`, `TRUSTTUNNEL / QUIC`, `COTTENDNS / DNS`, `SOAR / DNS`), and ping.
-  - **Pick any proxy before connecting:** tap any server (or Auto) in any subscription while disconnected; it highlights immediately and the engine connects straight to it when you flip the switch.
-- **Subscription usage.** Under each subscription's name: node count, upload, download, total and expiry, with a progress bar and per-subscription ping & refresh buttons. The Data tab shows the same for the profile in use.
-- **Pings without connecting.** While disconnected, Connectivity Test times a TCP connection to every server (marking UDP and DNS-tunnel servers cleanly). While connected, it runs the engine's real URL test through the tunnel.
-- **Data tab.** Run time, connections, total traffic, speed and engine memory, plus live Connections, Logs, Connection health, Network check, Leak test and the proxy list.
-- **OpenWrt.** A LuCI page for hiddify-core: subscription, usage, Router or Proxy mode, and log.
-- **AnodE TV.** A webOS app for LG TVs that controls AnodE on the router.
-- **Name, icon and app ID.** New ones (`app.anode.client` on Android), so AnodE installs next to Hiddify. The icon is drawn from one picture, `tool/anode/icon.webp.b64`.
-- **Nothing sent to Hiddify's servers.**
-  - No Telegram channel prompt.
-  - Crash reports can be saved or shared, not uploaded.
-  - Update checks come from this repository's releases.
+### v6.2.1 (2026-12-27)
 
-Everything else is Hiddify's: the settings, routing rules, DNS, TLS tricks, chains (WARP and Psiphon hops), kill switch, per-app routing, deep links, the tray icon and the home-screen widgets.
+Synced to upstream **Hiddify v6.2.1** (`main` commit `7d2f0607`, Flutter `3.50.3`, `hiddify-core v6.2.1`), overhauled the Shadowrocket UI for instant pre-connect proxy selection, and streamlined full support for all updated F-UI protocols.
 
-## Building
+**AnodE changes:**
+- **Complete Shadowrocket Home UI:** every subscription now opens unfolded by default with all proxy inbounds visible immediately; added a live search bar (filter by server name, country, or protocol), expand/collapse all toggle, sort by ping, per-subscription node count badge, per-subscription ping & refresh buttons, subtle selected-row tint with the Shadowrocket orange dot, and a richer **Node Details** sheet featuring single-proxy **Share / QR**, **Test**, and **Connect / Use**.
+- **Reliable pre-connect proxy selection:** choose any individual proxy — or offline **Auto (Lowest Ping)** — in any subscription before connecting; the selected server displays immediately in the top connect card, and `rocketProxySyncProvider` applies it reliably across initial connect, reconnect, and profile switches (matching both exact tags and core-renumbered `§ N` tags).
+- **Streamlined F-UI protocol support (`rocket_server_parser.dart` + unit tests):** added dedicated parsing, `PROTOCOL / TRANSPORT` badges, detail fields, and offline ping classification for **Sudoku** (`http_mask` modes `WS`/`STREAM`/`POLL`/`AUTO`/`TCP`, `table_type`, `aead_method`, `path_root`, `enable_pure_downlink`), **Mieru** (`portBindings` TCP/UDP, `portRange` start-port TCP ping, `multiplexing`, `tcp_fragment` → `MIERU / TCP · FRAG`), **TrustTunnel** (`QUIC` / `H2`), **CottenDNS / MasterDnsVPN** (`masterdns`, `DNS` badge), **Soar** (`DNS` badge), **DNSTT**, **Aether**, **SSTP**, **IKEv2**, **Naive (QUIC/H2)**, and **MASQUE**, while filtering internal/non-server outbounds (`balancer`, `fallback`, `hinvalid`, `hlazy`, `*-server`).
+- **Data tab additions:** added direct access to **Live Connections** and **Network Check** alongside runtime, traffic, speed, engine memory, Logs, Connection health, Leak test, and Proxy groups.
+- **CI, patches & documentation automation:** updated all 55 upstream patches for `v6.2.1+` (including Android `PlatformInterfaceWrapper.kt` compatibility for `hiddify-core v6.2.1`), upgraded workflows to Flutter `3.50.3` / `flutter-action v2.24.0` with a Windows `unzip` shim, switched Apple builds to `macos-latest`, added bilingual English & Persian READMEs with a full AnodE-vs-Hiddify guide, and added `tool/anode/changelog.py` to enforce changelog updates and sync GitHub Release notes automatically.
 
-The workflow `.github/workflows/anode.yml` builds every platform on each push to `dev` or `main`, and publishes a release for each `v*` tag. Before it builds, `tool/anode/apply.sh`:
+**Upstream Hiddify v6.0.0 – v6.2.1 highlights:**
+- **Core & protocols:** upgraded `hiddify-core` to **v6.2.1** (newer `sing-box` with **SSTP**, **IKEv2**, **ShadowQUIC**, **Juicity**, **Aether** modes, **Tailscale** routing, **Psiphon Multi-CDN** & persistent exit IP, **WARP → Psiphon** chain, ECH parameters in WARP URIs, and rootless `fake-ttl` SNI spoofing).
+- **Diagnostics & routing:** added **Live Connections** with route test, **Network Check** (what the network allows without VPN), **Leak Test** (DNS, WebRTC, `ipleak.net`) and per-proxy/global **Services Check**, **Highest speed** real transfer-speed goal, profile proxy filters (include/exclude by name, protocol, country; mark invalid/duplicate/insecure), custom `route-exclude-address`, Linux Flatpak/AppImage routing and `nftables` Auto redirect, Windows IP-forwarding conflict detection, and per-subscription `block-quic`.
+- **Widgets, shortcuts & platform polish:** 4-size Android/iOS home-screen widgets that connect/disconnect without opening the app, iOS Control Center connect toggle, Connect/Disconnect app shortcuts, desktop QR scanning from screen/clipboard/image files, multi-file `.ovpn`/`.conf`/`.zip` import, encrypted/disguised configs, Device Info page (User-Agent, HWID, encryption key), and kill-switch hardening (blocks while connecting and after crashes, Apple `includeAllNetworks`).
+- **Stability & memory:** eliminated 512 KB per-open-connection retention, capped `app.log` under 1 MiB, stopped scanning all installed Android packages on launch, improved crash report collection and core hang reports, and fixed hot-reload/widget/macOS TUN DNS edge cases.
 
-- draws the icons (`icons.py`);
-- renames the app in the translations (`rename.py`);
-- applies the changes to upstream files (`patches.py`, from `patches.json`).
+### v6.0.1 (2026-12-09)
 
-The upstream files stay as they are in git, so merges from Hiddify stay simple; a patch that no longer matches stops the build.
+- **Rebranded to AnodE:** renamed project from Parvaz to **AnodE** (`app.anode.client`), introduced the single-source icon pipeline (`tool/anode/icons.py` from `tool/anode/icon.webp.b64`), translation renamer (`tool/anode/rename.py`), and declarative upstream patch overlay (`tool/anode/patches.py`, `patches.json`, `patches-ios.json`).
+- **AnodE TV (LG webOS):** added `webos/` app and service (`AnodE-webOS-TV.ipk`) to control AnodE on an OpenWrt router from LG webOS 4+ TVs.
+- **OpenWrt package:** added `luci-app-anode` and the one-line `anode-openwrt-install.sh` installer for OpenWrt 21.02+ routers.
+- **Permanent Android signing:** configured CI to sign release APKs using repository keystore secrets (`ANDROID_SIGNING_*`) so updates install seamlessly in place.
+- **iOS sideloading fixes:** shipped full-size 1024px Icon Composer artwork and added dynamic provisioning-profile App Group discovery (`FilePath.swift`) plus dynamic Packet Tunnel bundle-ID lookup (`VPNManager.swift`) so re-signed IPAs launch cleanly without crashing.
 
-To keep one Android signing key across releases, add four repository secrets: `ANDROID_SIGNING_KEY` (the base64 of a .jks), `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_PASSWORD` and `ANDROID_SIGNING_KEY_ALIAS`. Without them each build is signed with a throwaway debug key, and an update then needs an uninstall first.
+### v6.0.0 (2026-12-09)
 
-The new interface is in `lib/features/rocket/`. The OpenWrt page is in `openwrt/`, and AnodE TV is in `webos/`.
+Initial fork of **Hiddify v6.0.0** (initially named Parvaz):
 
-## License and credit
+- Built the **Shadowrocket-style 4-tab UI** (`Home`, `Config`, `Data`, `Settings`) in `lib/features/rocket/`.
+- Added **Karing-style subscription usage** (upload, download, total, expiry, progress bar) and **offline TCP connectivity testing**.
+- Removed upstream Hiddify server communication (no Telegram channel prompt, local-only crash export, update checks pointed at this repository).
+- Set up the multi-platform GitHub Actions build and release workflow (`.github/workflows/anode.yml`).
 
-AnodE is built on [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core), by the Hiddify team, and on [sing-box](https://github.com/SagerNet/sing-box). It is licensed the same way: GPL-3.0 with the Hiddify terms. See [LICENSE.md](LICENSE.md), which is unchanged from the original.
+---
 
-- Non-commercial: no sales and no ads.
-- Source on GitHub as a fork of hiddify-app.
-- Releases made by GitHub Actions.
+## For developers
 
-The changes AnodE made are listed above.
+Upstream Hiddify files stay untouched in git so future merges from `hiddify/hiddify-app` stay clean. All AnodE additions and build automation live in dedicated paths:
+
+| Path | Purpose |
+|---|---|
+| `lib/features/rocket/` | AnodE's Shadowrocket-style UI (`Home`, `Config`, `Data`), pre-connect proxy sync, and F-UI protocol parser |
+| `test/anode/` | Unit tests for protocol parsing, badges, and ping classification |
+| `openwrt/` | OpenWrt `luci-app-anode` package and `anode-openwrt-install.sh` |
+| `webos/` | AnodE TV app and webOS service for LG TVs |
+| `tool/anode/apply.sh` | Applies `icons.py`, `rename.py`, and `patches.py` over the upstream tree before building |
+| `tool/anode/patches.json`, `patches-ios.json` | Exact upstream edits; any non-matching patch stops the build |
+| `tool/anode/changelog.py` | Verifies English & Persian changelog entries + RTL tag balance, and generates bilingual GitHub Release notes |
+| `.github/workflows/anode.yml` | Builds all 7 platforms on pushes to `dev`/`main` and publishes releases on `main` or `v*` tags |
+| `.github/workflows/docs-check.yml` | Fast verification of `README.md` / `README.fa.md` changelogs & RTL tags, syncing GitHub Release notes on `main` |
+
+Before building or testing locally, apply the AnodE overlay and check the changelogs:
+
+```bash
+bash tool/anode/apply.sh
+python3 tool/anode/changelog.py check
+```
+
+To keep one Android signing key across CI releases, configure four repository secrets: `ANDROID_SIGNING_KEY` (base64 of the `.jks`), `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_PASSWORD`, and `ANDROID_SIGNING_KEY_ALIAS`. Without them, CI falls back to an ephemeral debug key (requiring an uninstall before updating).
+
+**Licence:** GPL-3.0 with the Hiddify terms — see [LICENSE.md](LICENSE.md) (unchanged from upstream).

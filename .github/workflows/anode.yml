@@ -98,6 +98,8 @@ jobs:
           path: .generated-code
       - run: tar -xzf .generated-code/generated-code.tar.gz && rm -rf .generated-code
       - run: flutter pub get
+      - name: Verify changelogs
+        run: python3 tool/anode/changelog.py check
       - name: Analyze
         run: bash tool/anode/log.sh analyze flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Test the AnodE code
@@ -581,7 +583,12 @@ jobs:
           else
             tag="v$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
           fi
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "AnodE ${tag#v}" --notes-file .github/anode-release.md
+          python3 tool/anode/changelog.py release-notes --version "${tag#v}" --out release-notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "AnodE ${tag#v}" --notes-file release-notes.md
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "AnodE ${tag#v}" --notes-file release-notes.md
+          fi
           for f in out/*; do
             for try in 1 2 3; do gh release upload "$tag" "$f" --clobber && break; sleep 10; done
           done

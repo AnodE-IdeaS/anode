@@ -250,6 +250,31 @@
   "new": "    FlutterWindow window(project);\n    if (window.SendAppLinkToInstance(L\"AnodE\"))\n    {\n"
  },
  {
+  "file": "lib/hiddifycore/core_interface/core_interface_mobile.dart",
+  "old": "  bool _isBgClientAvailable = false;\n  bool _debug = false;\n  bool _useMtls = false;\n  ChannelCredentials _credentials = const ChannelCredentials.insecure();\n",
+  "new": "  bool _isBgClientAvailable = false;\n  bool _debug = false;\n  bool _useMtls = false;\n  Directory? _baseDir;\n  ChannelCredentials _credentials = const ChannelCredentials.insecure();\n  ChannelCredentials? _bgCredentials;\n"
+ },
+ {
+  "file": "lib/hiddifycore/core_interface/core_interface_mobile.dart",
+  "old": "  @override\n  Future<String> setup(Directories directories, bool debug, int mode) async {\n    _debug = debug;\n    _useMtls = _isMtlsMode(mode);\n",
+  "new": "  @override\n  Future<String> setup(Directories directories, bool debug, int mode) async {\n    _debug = debug;\n    _useMtls = _isMtlsMode(mode);\n    _baseDir = directories.baseDir;\n"
+ },
+ {
+  "file": "lib/hiddifycore/core_interface/core_interface_mobile.dart",
+  "old": "    await _freeBackgroundPort();\n    _status.clean();\n    try {\n      await methodChannel.invokeMethod('start', {",
+  "new": "    await _freeBackgroundPort();\n    _status.clean();\n    if (PlatformUtils.isIOS && _useMtls && _baseDir != null) {\n      final staleCert = File('${_baseDir!.path}/grpc/server.pem');\n      if (await staleCert.exists()) {\n        try {\n          await staleCert.delete();\n        } catch (_) {}\n      }\n    }\n    try {\n      await methodChannel.invokeMethod('start', {"
+ },
+ {
+  "file": "lib/hiddifycore/core_interface/core_interface_mobile.dart",
+  "old": "    if (!await waitUntilPort(portBack, true, null)) {\n      await stopMethodChannel();\n      return const CoreStatus.stopped(\n        alert: CoreAlert.startService,\n        message: 'the VPN service started, but its core did not answer',\n      );\n    }\n\n    return const CoreStarted();\n  }\n",
+  "new": "    if (!await waitUntilPort(portBack, true, null)) {\n      await stopMethodChannel();\n      return const CoreStatus.stopped(\n        alert: CoreAlert.startService,\n        message: 'the VPN service started, but its core did not answer',\n      );\n    }\n\n    await _refreshIosBackgroundCredentials();\n    return const CoreStarted();\n  }\n\n  /// AnodE: on iOS the packet tunnel runs in a separate process and writes its active gRPC server\n  /// certificate to grpc/server.pem right after setupWithPlatform(). Refresh _bgChannel with that\n  /// exact certificate so mTLS succeeds even if the app and extension generated distinct keys.\n  Future<void> _refreshIosBackgroundCredentials() async {\n    if (!PlatformUtils.isIOS || !_useMtls || _baseDir == null) return;\n    final serverCertFile = File('${_baseDir!.path}/grpc/server.pem');\n    for (var i = 0; i < 15 && !await serverCertFile.exists(); i++) {\n      await Future<void>.delayed(const Duration(milliseconds: 100));\n    }\n    if (!await serverCertFile.exists()) {\n      loggy.warning('iOS packet tunnel left no grpc/server.pem; keeping foreground mTLS cert');\n      return;\n    }\n    try {\n      final pem = await serverCertFile.readAsBytes();\n      if (pem.isEmpty) return;\n      _bgCredentials = MTLSChannelCredentials.fromPem(\n        serverCertificatePem: pem,\n        clientCertificatePem: _identity.certificatePem,\n        clientPrivateKeyPem: _identity.privateKeyPem,\n      );\n      _replaceBackgroundClient();\n    } catch (e) {\n      loggy.warning('failed to refresh iOS background mTLS credentials: $e');\n    }\n  }\n"
+ },
+ {
+  "file": "lib/hiddifycore/core_interface/core_interface_mobile.dart",
+  "old": "  void _replaceBackgroundClient() {\n    final previous = _bgChannel;\n    _bgChannel = ClientChannel(\n      '127.0.0.1',\n      port: portBack,\n      options: ChannelOptions(credentials: _credentials),\n    );\n",
+  "new": "  void _replaceBackgroundClient() {\n    final previous = _bgChannel;\n    _bgChannel = ClientChannel(\n      '127.0.0.1',\n      port: portBack,\n      options: ChannelOptions(credentials: _bgCredentials ?? _credentials),\n    );\n"
+ },
+ {
   "file": "windows/runner/main.cpp",
   "old": "  Win32Window::Size size(1280, 720);\n  if (!window.Create(L\"Hiddify\", origin, size))\n  {\n",
   "new": "  Win32Window::Size size(1280, 720);\n  if (!window.Create(L\"AnodE\", origin, size))\n  {\n"

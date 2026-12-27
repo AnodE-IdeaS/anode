@@ -4,7 +4,7 @@
 
 **AnodE is a cross-platform proxy client** for **Android, iOS, macOS, Windows, Linux, OpenWrt routers, and LG TVs (webOS)**, redesigned with a **Shadowrocket-style interface** and **Karing-style subscription usage**.
 
-It is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) powered by **hiddify-core / sing-box**, so it speaks every protocol Hiddify and [F-UI](https://github.com/rahaanet2025/f-ui) support — including **Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**, **VLESS Reality / XHTTP**, **Hysteria2**, **TUIC**, **AnyTLS**, **DNSTT**, **Aether**, **SSTP**, **IKEv2**, and **WireGuard / WARP / MASQUE**. Every proxy inbound inside every subscription sits right in front on the Home screen, ready to inspect, ping, and choose **before** you connect.
+It is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) powered by **hiddify-core / sing-box**, so it speaks every protocol Hiddify and [AnodE Panel](https://github.com/rahaanet2025/anode-panel) *(formerly F-UI)* support — including **Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**, **VLESS Reality / XHTTP**, **Hysteria2**, **TUIC**, **AnyTLS**, **DNSTT**, **Aether**, **SSTP**, **IKEv2**, and **WireGuard / WARP / MASQUE**. Every proxy inbound inside every subscription sits right in front on the Home screen, ready to inspect, ping, and choose **before** you connect.
 
 - [Credits](#credits)
 - [AnodE vs Hiddify — what is different?](#anode-vs-hiddify--what-is-different)
@@ -23,7 +23,7 @@ AnodE is built on the work of the open-source community. Thank you to:
 |---|---|---|---|
 | [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.1` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
-| [F-UI](https://github.com/rahaanet2025/f-ui) | rahaanet2025 | Companion server panel; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in F-UI (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
+| [AnodE Panel](https://github.com/rahaanet2025/anode-panel) | rahaanet2025 | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
 | [Flutter](https://flutter.dev) | Google | Cross-platform UI framework for Android, iOS, Windows, macOS, and Linux | BSD-3-Clause |
 | [OpenWrt LuCI](https://github.com/openwrt/luci) | OpenWrt | Web interface framework for `luci-app-anode` on OpenWrt routers | Apache-2.0 |
@@ -63,7 +63,7 @@ In AnodE, you can tap **any individual proxy** inside **any subscription** — o
 
 ### 4. Streamlined F-UI protocol experience
 
-AnodE is tuned to work out of the box with [F-UI](https://github.com/rahaanet2025/f-ui) subscriptions (sing-box JSON and share links):
+AnodE is tuned to work out of the box with [AnodE Panel](https://github.com/rahaanet2025/anode-panel) *(formerly F-UI)* subscriptions (sing-box JSON and share links):
 
 - **Sudoku:** parses `http_mask` modes (`WS`, `STREAM`, `POLL`, `AUTO`, `TCP`), `table_type`, `aead_method`, `path_root`, `enable_pure_downlink`, and custom byte tables.
 - **Mieru:** parses `portBindings` (TCP/UDP), `portRange` (running offline TCP ping against the start port), `multiplexing`, and `tcp_fragment` (`MIERU / TCP · FRAG`).
@@ -170,6 +170,7 @@ Synced to upstream **Hiddify v6.2.1** (`main` commit `7d2f0607`, Flutter `3.50.3
 - **Reliable pre-connect proxy selection:** choose any individual proxy — or offline **Auto (Lowest Ping)** — in any subscription before connecting; the selected server displays immediately in the top connect card, and `rocketProxySyncProvider` applies it reliably across initial connect, reconnect, and profile switches (matching both exact tags and core-renumbered `§ N` tags).
 - **Streamlined F-UI protocol support (`rocket_server_parser.dart` + unit tests):** added dedicated parsing, `PROTOCOL / TRANSPORT` badges, detail fields, and offline ping classification for **Sudoku** (`http_mask` modes `WS`/`STREAM`/`POLL`/`AUTO`/`TCP`, `table_type`, `aead_method`, `path_root`, `enable_pure_downlink`), **Mieru** (`portBindings` TCP/UDP, `portRange` start-port TCP ping, `multiplexing`, `tcp_fragment` → `MIERU / TCP · FRAG`), **TrustTunnel** (`QUIC` / `H2`), **CottenDNS / MasterDnsVPN** (`masterdns`, `DNS` badge), **Soar** (`DNS` badge), **DNSTT**, **Aether**, **SSTP**, **IKEv2**, **Naive (QUIC/H2)**, and **MASQUE**, while filtering internal/non-server outbounds (`balancer`, `fallback`, `hinvalid`, `hlazy`, `*-server`).
 - **Data tab additions:** added direct access to **Live Connections** and **Network Check** alongside runtime, traffic, speed, engine memory, Logs, Connection health, Leak test, and Proxy groups.
+- **Desktop taskbar / system-tray icons:** updated `tool/anode/icons.py` to generate crisp, tightly-cropped AnodE `"A"` emblem tray icons for all `v6.2.1` connection modes (`VPN`, `System Proxy`, `Proxy`, `Router`, and `Disconnected`) instead of falling back to Hiddify's legacy signal-bars tray icon.
 - **CI, patches & documentation automation:** updated all 55 upstream patches for `v6.2.1+` (including Android `PlatformInterfaceWrapper.kt` compatibility for `hiddify-core v6.2.1`), upgraded workflows to Flutter `3.50.3` / `flutter-action v2.24.0` with a Windows `unzip` shim, switched Apple builds to `macos-latest`, added bilingual English & Persian READMEs with a full AnodE-vs-Hiddify guide, and added `tool/anode/changelog.py` to enforce changelog updates and sync GitHub Release notes automatically.
 
 **Upstream Hiddify v6.0.0 – v6.2.1 highlights:**

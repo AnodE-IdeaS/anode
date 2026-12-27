@@ -76,13 +76,33 @@ def on_canvas(img, size, bg=(0, 0, 0, 0)):
     return canvas
 
 
+def tray_art(size):
+    """Crop tightly around the glowing 'A' emblem (dropping the small bottom wordmark) so the
+    tray icon stays bold and legible at 16x16 in the Windows/macOS/Linux system tray."""
+    w, h = ART.size
+    # The 'A' emblem occupies roughly the top 78% of the square artwork.
+    crop_h = int(h * 0.78)
+    pad_x = (w - crop_h) // 2
+    cropped = ART.crop((pad_x, int(h * 0.03), pad_x + crop_h, int(h * 0.03) + crop_h))
+    return cropped.resize((size, size), Image.LANCZOS)
+
+
 def with_dot(img, color):
-    """img with a dot in the corner: the state of the connection in the tray."""
+    """img with a smooth anti-aliased status dot in the bottom-right corner for the system tray."""
+    s = img.size[0]
+    ss = s * 4
+    badge = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(badge)
+    r = ss * 0.19
+    outline_w = max(4, ss // 26)
+    d.ellipse(
+        (ss - 2 * r - outline_w, ss - 2 * r - outline_w, ss - 2, ss - 2),
+        fill=color,
+        outline=(12, 18, 30, 255),
+        width=outline_w,
+    )
     out = img.copy()
-    d = ImageDraw.Draw(out)
-    s = out.size[0]
-    r = s * 0.2
-    d.ellipse((s - 2 * r - 1, s - 2 * r - 1, s - 1, s - 1), fill=color, outline=(0, 0, 0, 255), width=max(1, s // 40))
+    out.alpha_composite(badge.resize((s, s), Image.LANCZOS))
     return out
 
 
@@ -187,8 +207,10 @@ def main():
     rounded.save(path("assets/images/source/ic_launcher_border.png"))
     rounded.save(path("web/icon.png"))
 
-    # Tray: the icon, with a green dot connected and a red one disconnected.
-    tray = masked(art(128))
+    # Tray: the tightly-cropped AnodE 'A' emblem with a clear status dot for every mode
+    # (including Hiddify 6.2.1's mode-specific connected icons: vpn, system_proxy, proxy, router).
+    tray = masked(tray_art(128))
+    tray_big = masked(tray_art(256))
     states = {
         "tray_icon": None,
         "tray_icon_dark": None,
@@ -196,16 +218,19 @@ def main():
         "tray_icon_connected_dark": (48, 209, 88, 255),
         "tray_icon_connected_light": (40, 167, 69, 255),
         "tray_icon_connected_outlined": (40, 167, 69, 255),
+        "tray_icon_connected_vpn": (48, 209, 88, 255),
+        "tray_icon_connected_system_proxy": (56, 189, 248, 255),
+        "tray_icon_connected_proxy": (245, 158, 11, 255),
+        "tray_icon_connected_router": (52, 211, 153, 255),
         "tray_icon_disconnected": (255, 69, 58, 255),
     }
     for name, dot in states.items():
         img = with_dot(tray, dot) if dot else tray
         img.save(path(f"assets/images/{name}.png"))
-        big = masked(art(256))
-        save_ico(with_dot(big, dot) if dot else big, f"assets/images/{name}.ico")
-    masked(art(1024)).save(path("assets/images/source/tray_icon.png"))
-    with_dot(masked(art(1024)), (48, 209, 88, 255)).save(path("assets/images/source/tray_icon_connected.png"))
-    with_dot(masked(art(1024)), (255, 69, 58, 255)).save(path("assets/images/source/tray_icon_disconnected.png"))
+        save_ico(with_dot(tray_big, dot) if dot else tray_big, f"assets/images/{name}.ico")
+    masked(tray_art(1024)).save(path("assets/images/source/tray_icon.png"))
+    with_dot(masked(tray_art(1024)), (48, 209, 88, 255)).save(path("assets/images/source/tray_icon_connected.png"))
+    with_dot(masked(tray_art(1024)), (255, 69, 58, 255)).save(path("assets/images/source/tray_icon_disconnected.png"))
     letter_a(512).save(path("assets/images/source/ic_notify.png"))
 
     # AnodE TV (webOS): the launcher icons and the splash.

@@ -67,12 +67,12 @@
  {
   "file": "lib/core/model/constants.dart",
   "old": "abstract class Constants {\n  static const appName = \"Hiddify\";\n  static const githubUrl = \"https://github.com/hiddify/hiddify-next\";\n  static const licenseUrl = \"https://github.com/hiddify/hiddify-app/blob/main/LICENSE.md\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/hiddify/hiddify-app/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/hiddify/hiddify-app/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n",
-  "new": "abstract class Constants {\n  static const appName = \"AnodE\";\n  static const githubUrl = \"https://github.com/rahaanet2025/anode\";\n  static const licenseUrl = \"https://github.com/rahaanet2025/anode/blob/main/LICENSE.md\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/rahaanet2025/anode/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/rahaanet2025/anode/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n"
+  "new": "abstract class Constants {\n  static const appName = \"AnodE\";\n  static const githubUrl = \"https://github.com/AnodE-IdeaS/anode\";\n  static const licenseUrl = \"https://github.com/AnodE-IdeaS/anode/blob/main/LICENSE.md\";\n  static const githubReleasesApiUrl = \"https://api.github.com/repos/AnodE-IdeaS/anode/releases\";\n  static const githubLatestReleaseUrl = \"https://github.com/AnodE-IdeaS/anode/releases/latest\";\n  static const telegramChannelUrl = \"https://t.me/hiddify\";\n"
  },
  {
   "file": "lib/core/model/constants.dart",
   "old": "  static const bugReportTelegramName = \"@$bugReportTelegramBot\";\n  static const bugReportGithubIssueUrl = \"https://github.com/hiddify/hiddify-app/issues/new\";\n  static const privacyPolicyUrl = \"https://hiddify.com/privacy-policy/\";\n",
-  "new": "  static const bugReportTelegramName = \"@$bugReportTelegramBot\";\n  static const bugReportGithubIssueUrl = \"https://github.com/rahaanet2025/anode/issues/new\";\n  static const privacyPolicyUrl = \"https://hiddify.com/privacy-policy/\";\n"
+  "new": "  static const bugReportTelegramName = \"@$bugReportTelegramBot\";\n  static const bugReportGithubIssueUrl = \"https://github.com/AnodE-IdeaS/anode/issues/new\";\n  static const privacyPolicyUrl = \"https://hiddify.com/privacy-policy/\";\n"
  },
  {
   "file": "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
@@ -212,7 +212,7 @@
  {
   "file": "windows/packaging/exe/make_config.yaml",
   "old": "app_id: 6L903538-42B1-4596-G479-BJ779F21A65D\npublisher_name: Hiddify\npublisher_url: https://github.com/hiddify/hiddify-app\ndisplay_name: Hiddify\ncreate_desktop_icon: true\n",
-  "new": "app_id: 3F1C2A7E-5B8D-4E6A-9C40-7D2B1E8F6A35\npublisher_name: AnodE\npublisher_url: https://github.com/rahaanet2025/anode\ndisplay_name: AnodE\ncreate_desktop_icon: true\n"
+  "new": "app_id: 3F1C2A7E-5B8D-4E6A-9C40-7D2B1E8F6A35\npublisher_name: AnodE\npublisher_url: https://github.com/AnodE-IdeaS/anode\ndisplay_name: AnodE\ncreate_desktop_icon: true\n"
  },
  {
   "file": "windows/packaging/exe/make_config.yaml",

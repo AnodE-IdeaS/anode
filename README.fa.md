@@ -6,7 +6,7 @@
 
 **آنود (AnodE) یک کلاینت پروکسی چندسکویی** برای **اندروید، آیفون و آیپد (iOS)، مک (macOS)، ویندوز، لینوکس، روترهای OpenWrt و تلویزیون‌های ال‌جی (webOS)** است که با رابط کاربری **شبیه Shadowrocket** و نمایش مصرف سابسکریپشن **شبیه Karing** بازطراحی شده است.
 
-این برنامه بر پایه‌ی [Hiddify](https://github.com/hiddify/hiddify-app) و موتور **hiddify-core / sing-box** ساخته شده، بنابراین همه‌ی پروتکل‌های Hiddify و [پنل آنود (AnodE Panel)](https://github.com/rahaanet2025/anode-panel) *(نام پیشین: F-UI)* را پشتیبانی می‌کند — از جمله **Sudoku**، **Mieru**، **TrustTunnel**، **CottenDNS**، **Soar**، **VLESS Reality / XHTTP**، **Hysteria2**، **TUIC**، **AnyTLS**، **DNSTT**، **Aether**، **SSTP**، **IKEv2** و **WireGuard / WARP / MASQUE**. همه‌ی سرورها و ورودی‌های داخل هر سابسکریپشن همان جلوی چشم در صفحه‌ی اصلی باز هستند و **پیش از اتصال** می‌توانید آن‌ها را ببینید، پینگ بگیرید و انتخاب کنید.
+این برنامه بر پایه‌ی [Hiddify](https://github.com/hiddify/hiddify-app) و موتور **hiddify-core / sing-box** ساخته شده، بنابراین همه‌ی پروتکل‌های Hiddify و [پنل آنود (AnodE Panel)](https://github.com/AnodE-IdeaS/anode-panel) *(نام پیشین: F-UI)* را پشتیبانی می‌کند — از جمله **Sudoku**، **Mieru**، **TrustTunnel**، **CottenDNS**، **Soar**، **VLESS Reality / XHTTP**، **Hysteria2**، **TUIC**، **AnyTLS**، **DNSTT**، **Aether**، **SSTP**، **IKEv2** و **WireGuard / WARP / MASQUE**. همه‌ی سرورها و ورودی‌های داخل هر سابسکریپشن همان جلوی چشم در صفحه‌ی اصلی باز هستند و **پیش از اتصال** می‌توانید آن‌ها را ببینید، پینگ بگیرید و انتخاب کنید.
 
 **فهرست**
 
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | پروژه‌ی [Hiddify](https://github.com/hiddify/hiddify-app) و [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | موتور پروکسی، سرویس‌های ⁦VPN/TUN⁩ سیستم‌عامل‌ها، مسیریابی، ⁦DNS⁩، ویجت‌ها و بنیان برنامه. ⁦AnodE⁩ همان ⁦Hiddify⁩ نسخه‌ی ⁦`6.2.1`⁩ است با رابط کاربری جدید ⁦Shadowrocket⁩ و ابزارهای روتر و تلویزیون. | مجوز ⁦GPL-3.0⁩ (با شرایط ⁦Hiddify⁩) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | هسته‌ی پروکسی زیربنایی داخل ⁦`hiddify-core`⁩ | GPL-3.0 |
-| [پنل آنود (AnodE Panel)](https://github.com/rahaanet2025/anode-panel) | rahaanet2025 | پنل سرور هم‌خانواده *(نام پیشین: F-UI)*؛ ⁦AnodE⁩ پردازش، برچسب‌ها و پینگ همه‌ی پروتکل‌های پنل آنود (**Sudoku**، **Mieru**، **TrustTunnel**، **CottenDNS**، **Soar**) را یکپارچه کرده است | GPL-3.0 |
+| [پنل آنود (AnodE Panel)](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | پنل سرور هم‌خانواده *(نام پیشین: F-UI)*؛ ⁦AnodE⁩ پردازش، برچسب‌ها و پینگ همه‌ی پروتکل‌های پنل آنود (**Sudoku**، **Mieru**، **TrustTunnel**، **CottenDNS**، **Soar**) را یکپارچه کرده است | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru)، [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel)، [CottenDNS](https://github.com/WhiteDNS/CottenDNS)، [Soar](https://github.com/getlantern/soar) | enfein، xchacha20-poly1305 / Hiddify، WhiteDNS، Lantern | پروتکل‌های مدرن ضدسانسور با سازگاری کامل بین F-UI و AnodE | GPL-3.0 / MIT / Apache-2.0 |
 | [Flutter](https://flutter.dev) | Google | چارچوب رابط کاربری چندسکویی برای اندروید، iOS، ویندوز، مک و لینوکس | BSD-3-Clause |
 | [OpenWrt LuCI](https://github.com/openwrt/luci) | OpenWrt | چارچوب رابط وب برای بسته‌ی ⁦`luci-app-anode`⁩ روی روترهای OpenWrt | Apache-2.0 |
@@ -71,7 +71,7 @@
 
 ### ۴. سازگاری روان و کامل با پروتکل‌های F-UI
 
-آنود برای کار بی‌دردسر با سابسکریپشن‌های [پنل آنود (AnodE Panel)](https://github.com/rahaanet2025/anode-panel) (قالب JSON سینگ‌باکس و لینک‌های اشتراک) بهینه شده است:
+آنود برای کار بی‌دردسر با سابسکریپشن‌های [پنل آنود (AnodE Panel)](https://github.com/AnodE-IdeaS/anode-panel) (قالب JSON سینگ‌باکس و لینک‌های اشتراک) بهینه شده است:
 
 - **پروتکل ⁦Sudoku⁩:** خواندن حالت‌های ⁦`http_mask`⁩ (⁦`WS`⁩، ⁦`STREAM`⁩، ⁦`POLL`⁩، ⁦`AUTO`⁩، ⁦`TCP`⁩)، نوع جدول (⁦`table_type`⁩)، رمزنگاری ⁦`aead_method`⁩، مسیر ⁦`path_root`⁩، گزینه‌ی ⁦`enable_pure_downlink`⁩ و جدول‌های بایت سفارشی.
 - **پروتکل ⁦Mieru⁩:** خواندن ⁦`portBindings`⁩ (⁦TCP/UDP⁩)، بازه‌ی پورت ⁦`portRange`⁩ (پینگ ⁦TCP⁩ آفلاین روی پورت ابتدای بازه)، ⁦`multiplexing`⁩ و تکه‌تکه کردن بسته‌های ⁦TCP⁩ (با برچسب ⁦`MIERU / TCP · FRAG`⁩).
@@ -109,7 +109,7 @@
 | **نمایش پروتکل‌های F-UI** | پشتیبانی در هسته با برچسب‌های عمومی | برچسب‌ها و جزئیات اختصاصی برای **Sudoku**، **Mieru** (شامل TCP fragment و بازه‌ی پورت)، **TrustTunnel**، **CottenDNS**، **Soar**، **DNSTT**، **Aether**، **SSTP** و **IKEv2** |
 | **روتر و تلویزیون ال‌جی** | ندارد | بسته‌ی **OpenWrt LuCI** و برنامه‌ی **AnodE TV** (کنترل از راه دور webOS 4 به بالا) |
 | **شناسه‌ی برنامه و هم‌زیستی** | شناسه‌ی ⁦`app.hiddify.com`⁩ | شناسه‌ی ⁦`app.anode.client`⁩ — نصب هم‌زمان کنار ⁦Hiddify⁩ |
-| **تله‌متری و اعلان‌ها** | پیغام کانال تلگرام، سرورهای به‌روزرسانی و گزارش خطای اصلی | هیچ داده‌ای به سرورهای ⁦Hiddify⁩ ارسال نمی‌شود؛ بدون پیغام تلگرام؛ گزارش کرش محلی؛ به‌روزرسانی فقط از ⁦`rahaanet2025/anode`⁩ |
+| **تله‌متری و اعلان‌ها** | پیغام کانال تلگرام، سرورهای به‌روزرسانی و گزارش خطای اصلی | هیچ داده‌ای به سرورهای ⁦Hiddify⁩ ارسال نمی‌شود؛ بدون پیغام تلگرام؛ گزارش کرش محلی؛ به‌روزرسانی فقط از ⁦`AnodE-IdeaS/anode`⁩ |
 | **فایل IPA بدون امضای iOS** | شناسه‌های ثابت ⁦Bundle / App Group⁩ | کشف پویا برای ⁦App Group⁩ و ⁦Packet Tunnel⁩ جهت امضای مجدد بدون کرش |
 | **موتور، مسیریابی و امکانات** | موتور ⁦`hiddify-core`⁩ و ⁦`sing-box`⁩، مسیریابی، ⁦DNS⁩، ترفندهای ⁦TLS⁩، زنجیره، کیل‌سوئیچ، ویجت‌ها | **۱۰۰٪ حفظ شده** و همگام با شاخه‌ی ⁦`main`⁩ پروژه‌ی ⁦Hiddify⁩ |
 
@@ -119,7 +119,7 @@
 
 ## دانلود و نصب
 
-آخرین نسخه‌ها را از صفحه‌ی [انتشارها (Releases)](https://github.com/rahaanet2025/anode/releases/latest) دریافت کنید (امضای هش همه‌ی فایل‌ها در ⁦`SHA256SUMS`⁩ آمده است).
+آخرین نسخه‌ها را از صفحه‌ی [انتشارها (Releases)](https://github.com/AnodE-IdeaS/anode/releases/latest) دریافت کنید (امضای هش همه‌ی فایل‌ها در ⁦`SHA256SUMS`⁩ آمده است).
 
 | سیستم‌عامل / دستگاه | فایل | توضیحات |
 |---|---|---|
@@ -138,7 +138,7 @@
 </div>
 
 ```sh
-sh -c "$(wget -qO- https://github.com/rahaanet2025/anode/releases/latest/download/anode-openwrt-install.sh)"
+sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download/anode-openwrt-install.sh)"
 ```
 
 <div dir="rtl">

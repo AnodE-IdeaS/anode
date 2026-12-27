@@ -13,7 +13,7 @@
 OpenWrt one-line installer:
 
 ```sh
-sh -c "$(wget -qO- https://github.com/rahaanet2025/anode/releases/latest/download/anode-openwrt-install.sh)"
+sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download/anode-openwrt-install.sh)"
 ```
 
-`SHA256SUMS` lists every package checksum. AnodE is built on Hiddify (GPL-3.0 with the Hiddify terms); see [README.md](https://github.com/rahaanet2025/anode/blob/main/README.md) ([فارسی](https://github.com/rahaanet2025/anode/blob/main/README.fa.md)) for the full changelog and detailed comparison with Hiddify.
+`SHA256SUMS` lists every package checksum. AnodE is built on Hiddify (GPL-3.0 with the Hiddify terms); see [README.md](https://github.com/AnodE-IdeaS/anode/blob/main/README.md) ([فارسی](https://github.com/AnodE-IdeaS/anode/blob/main/README.fa.md)) for the full changelog and detailed comparison with Hiddify.

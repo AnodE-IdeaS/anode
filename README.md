@@ -4,7 +4,7 @@
 
 **AnodE is a cross-platform proxy client** for **Android, iOS, macOS, Windows, Linux, OpenWrt routers, and LG TVs (webOS)**, redesigned with a **Shadowrocket-style interface** and **Karing-style subscription usage**.
 
-It is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) powered by **hiddify-core / sing-box**, so it speaks every protocol Hiddify and [AnodE Panel](https://github.com/rahaanet2025/anode-panel) *(formerly F-UI)* support — including **Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**, **VLESS Reality / XHTTP**, **Hysteria2**, **TUIC**, **AnyTLS**, **DNSTT**, **Aether**, **SSTP**, **IKEv2**, and **WireGuard / WARP / MASQUE**. Every proxy inbound inside every subscription sits right in front on the Home screen, ready to inspect, ping, and choose **before** you connect.
+It is a fork of [Hiddify](https://github.com/hiddify/hiddify-app) powered by **hiddify-core / sing-box**, so it speaks every protocol Hiddify and [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) *(formerly F-UI)* support — including **Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**, **VLESS Reality / XHTTP**, **Hysteria2**, **TUIC**, **AnyTLS**, **DNSTT**, **Aether**, **SSTP**, **IKEv2**, and **WireGuard / WARP / MASQUE**. Every proxy inbound inside every subscription sits right in front on the Home screen, ready to inspect, ping, and choose **before** you connect.
 
 - [Credits](#credits)
 - [AnodE vs Hiddify — what is different?](#anode-vs-hiddify--what-is-different)
@@ -23,7 +23,7 @@ AnodE is built on the work of the open-source community. Thank you to:
 |---|---|---|---|
 | [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.1` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
-| [AnodE Panel](https://github.com/rahaanet2025/anode-panel) | rahaanet2025 | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
+| [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
 | [Flutter](https://flutter.dev) | Google | Cross-platform UI framework for Android, iOS, Windows, macOS, and Linux | BSD-3-Clause |
 | [OpenWrt LuCI](https://github.com/openwrt/luci) | OpenWrt | Web interface framework for `luci-app-anode` on OpenWrt routers | Apache-2.0 |
@@ -63,7 +63,7 @@ In AnodE, you can tap **any individual proxy** inside **any subscription** — o
 
 ### 4. Streamlined F-UI protocol experience
 
-AnodE is tuned to work out of the box with [AnodE Panel](https://github.com/rahaanet2025/anode-panel) *(formerly F-UI)* subscriptions (sing-box JSON and share links):
+AnodE is tuned to work out of the box with [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) *(formerly F-UI)* subscriptions (sing-box JSON and share links):
 
 - **Sudoku:** parses `http_mask` modes (`WS`, `STREAM`, `POLL`, `AUTO`, `TCP`), `table_type`, `aead_method`, `path_root`, `enable_pure_downlink`, and custom byte tables.
 - **Mieru:** parses `portBindings` (TCP/UDP), `portRange` (running offline TCP ping against the start port), `multiplexing`, and `tcp_fragment` (`MIERU / TCP · FRAG`).
@@ -101,7 +101,7 @@ Upstream Hiddify files remain untouched in git. Every AnodE modification is isol
 | **F-UI protocol UI** | Supported in core; generic labels in UI | Dedicated badges & metadata for **Sudoku**, **Mieru** (incl. TCP fragment & port range), **TrustTunnel**, **CottenDNS**, **Soar**, **DNSTT**, **Aether**, **SSTP**, **IKEv2** |
 | **Router & LG TV** | Not included | Built-in **OpenWrt LuCI** package + **AnodE TV** (LG webOS 4+ remote) |
 | **App ID & coexistence** | `app.hiddify.com` | `app.anode.client` — installs side-by-side with Hiddify |
-| **Telemetry & prompts** | Telegram channel prompt, upstream update & crash endpoints | Nothing sent to Hiddify's servers; no Telegram prompt; local-only crash export; updates from `rahaanet2025/anode` |
+| **Telemetry & prompts** | Telegram channel prompt, upstream update & crash endpoints | Nothing sent to Hiddify's servers; no Telegram prompt; local-only crash export; updates from `AnodE-IdeaS/anode` |
 | **iOS unsigned IPA** | Fixed bundle/App Group identifiers | Dynamic App Group & Packet Tunnel bundle-ID resolution for painless re-signing |
 | **Engine, routing & features** | `hiddify-core` / `sing-box`, routing, DNS, TLS tricks, chains, kill switch, widgets | **100% preserved** and kept synced with upstream Hiddify `main` |
 
@@ -109,7 +109,7 @@ Upstream Hiddify files remain untouched in git. Every AnodE modification is isol
 
 ## Download and install
 
-Get the latest builds from the [Releases page](https://github.com/rahaanet2025/anode/releases/latest) (all packages are verified in `SHA256SUMS`).
+Get the latest builds from the [Releases page](https://github.com/AnodE-IdeaS/anode/releases/latest) (all packages are verified in `SHA256SUMS`).
 
 | Platform | File | Notes |
 |---|---|---|
@@ -126,7 +126,7 @@ Get the latest builds from the [Releases page](https://github.com/rahaanet2025/a
 Run this one-line installer over SSH on your router:
 
 ```sh
-sh -c "$(wget -qO- https://github.com/rahaanet2025/anode/releases/latest/download/anode-openwrt-install.sh)"
+sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download/anode-openwrt-install.sh)"
 ```
 
 Then open **LuCI → Services → AnodE**, paste your subscription URL, and connect. In **Router mode**, the entire LAN behind the router is tunneled; in **Proxy mode**, only traffic sent to port `12334` is tunneled. The router automatically picks the fastest server in the subscription.

@@ -1,11 +1,11 @@
 #!/bin/sh
 # AnodE for OpenWrt: installs hiddify-core (the engine, with every protocol of the app) from its
 # own release, then the AnodE page of LuCI (Services > AnodE) from AnodE's latest release.
-#   sh -c "$(wget -qO- https://github.com/rahaanet2025/anode/releases/latest/download/anode-openwrt-install.sh)"
+#   sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download/anode-openwrt-install.sh)"
 # Run it again to update both.
 set -e
 
-REPO="rahaanet2025/anode"
+REPO="AnodE-IdeaS/anode"
 CORE_INSTALLER="https://raw.githubusercontent.com/hiddify/hiddify-core/main/installer.sh"
 
 say() { printf '\033[1;34m%s\033[0m\n' "$*"; }

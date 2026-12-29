@@ -26,7 +26,7 @@ connected.
 ## Adding
 
 Every way in ends in `AddProfileNotifier.addClipboard(raw)`: the paste button, a file, a QR code,
-a deep link (`hiddify://import/…`, after a confirmation dialog that names the host), and the import
+a deep link (`hiddify://import/…`, after a confirmation dialog that names the host; opening the same link again asks again), and the import
 from another device on the local network (below). The manual form calls `addManual`; its name field
 is optional (`AddProfileManual`): left empty, the name comes from the subscription as for a pasted
 link (`ProfileParser.parse`: `profile-title`, `content-disposition`, the link's `#fragment`, the last
@@ -76,14 +76,19 @@ not send. Any browser on the network can also open the address and send through 
 3. Headers are read from the HTTP response and from `#key: value` lines at the top of the body
    (`populateHeaders`, only `allowedProfileHeaders`). They give the name (`profile-title`, …),
    `subscription-userinfo` (traffic and expiry), `profile-update-interval` (hours, 1–8760) and
-   profile overrides (`fragment`, `keep-top`, `extra-security`, `block-quic`).
-4. `validateConfig`: sends the options with this profile's overrides (`changeOptions`), then asks
-   the core to `Parse` the temporary file. **The core writes `configs/<id>.json`.** A parse error
+   profile overrides (`fragment`, `keep-top`, `extra-security`, `block-quic`). The user's own choice of extra
+   security, the unblocker or neither for the profile wins over `extra-security` (see
+   [settings.md](settings.md), "A chain per subscription").
+4. `validateConfig`: `HiddifyCoreService.validateConfigByPath` sends the options with this profile's
+   overrides, asks the core to `Parse` the temporary file, and puts the connection's options back. **The core writes `configs/<id>.json`.** A parse error
    becomes `ProfileFailure.invalidConfig`, shown with what was received. A config without a proxy server
    is such an error too, so an update that came empty leaves the stored config as it was.
-   Links the core can not read next to others it can are left out of the profile: `Parse` tells how many
-   and why the first (`skipped_links`, `skipped_reason`), `onSkipped` carries it to `AddProfileNotifier` and
-   `UpdateProfileNotifier`, and the toast of an add or a single update says so. A background or bulk update
+   Share links, Clash proxies and Xray outbounds the core can not read next to others it can are left out of
+   the profile, and so is a Clash proxy that connects through one of them: `Parse` tells how many, why the
+   first (`skipped_links`, `skipped_reason`), and the number, name and reason of each, up to 200 (`skipped`; the
+   number counts the configs, not the lines of the file, and is 0 when it is not known; the name is not logged). `onSkipped` carries it
+   to `AddProfileNotifier` and `UpdateProfileNotifier`, and the toast of an add or a single update says so,
+   with a Details button that lists them (`SkippedLinksDialog`). A background or bulk update
    only logs it.
 5. `ProfileParser.withServerless` reads the stored config: when every outbound is `direct`, at least
    one is masked (`finalmask` or `tls_fragment`) and there is no endpoint, the profile gets the
@@ -149,20 +154,27 @@ with no profile, or one that is gone, whenever the active profile changes; `boot
   in the foreground. A remote profile is due when its update interval has passed since its last
   update; a profile without an interval is never updated on its own. Updates run one after another,
   because the core does not parse two profiles at once. A profile that has failed for 3 days is
-  skipped until it is updated by hand ("update all" ignores that).
+  skipped until it is updated by hand ("update all" ignores that). The days run from its first failure
+  to its last one (`failuresAfter`), and a run in which no profile was updated counts for nothing: the
+  device was offline, or its network blocks them all. A subscription whose own server says that it is gone
+  (404 or 410 over https: `saysGone`) counts in every run. The summary of "update all" offers the profiles
+  that failed that long for deleting, none checked, and asks before it deletes.
 - **In the list:** each remote profile in the profiles list (`ProfileTile`, not the home card) shows
   how long ago it last updated, short beside its name (`ProfileUpdatedAgo`: an icon and `2m`, `3h`,
   `5d`; the whole sentence of `profileUpdatedAgo` on hover), so one that keeps failing stands out.
 - **Editing the config:** the details page saves with `offlineUpdate`, which validates the new
   text the same way.
-- **OpenVPN and SSTP credentials when added:** a config added as content is asked for a user name and
-  password before it is parsed (`AddProfileNotifier._withOvpnCredentials`) when it does not carry them:
+- **OpenVPN, SSTP and OpenConnect credentials when added:** a config added as content, or from a subscription link,
+  is asked for a user name and password before it is parsed (`AddProfileNotifier._withOvpnCredentials`; for a link, the
+  `completeContent` of `upsertRemote`, called on the downloaded content of a new profile only, never on an update) when it does not carry them:
   an `.ovpn` with a bare `auth-user-pass` (`ProfileCredentials.ovpnNeedsCredentials`), or a sing-box
-  JSON, whole or one endpoint alone, with an `openvpn-client` or `sstp-client` endpoint and no
-  `username` (`ProfileCredentials.vpnJsonNeedsCredentials`; an OpenVPN `static_key` endpoint and an
-  SSTP one with `eap_tls` are not asked for). They are written into the profile. Cancelling adds it
+  JSON, whole or one endpoint alone, with an `openvpn-client`, `sstp-client` or `openconnect` endpoint and no
+  `username` (`ProfileCredentials.vpnJsonNeedsCredentials`; an OpenVPN `static_key` endpoint, an
+  SSTP one with `eap_tls`, and an OpenConnect one with a `cookie`, `form_entries` or a client certificate are not asked for). Comment lines before the JSON
+  (`#profile-title: …`) are skipped and kept. The answer is written into the profile. A subscription with several such
+  JSON endpoints is not asked for, as they may not share an account. Cancelling adds the profile
   without them, and `OvpnPrompt` asks when the server refuses the connection.
-- **OpenVPN and SSTP answers:** what the user gave an endpoint (`OvpnPrompt`: credentials, or trust in a
+- **OpenVPN, SSTP and OpenConnect answers:** what the user gave an endpoint (`OvpnPrompt`: credentials, or trust in a
   server certificate the profile does not trust) is carried into each update where the server sends none
   (`ProfileCredentials.carryOvpnEdits`). Trusting a certificate puts the endpoint's certificate authority
   aside; its digest is kept beside the config (`OvpnTrustStore`, `configs/<id>.ovpn-trust`). An update
@@ -237,6 +249,17 @@ with no profile, or one that is gone, whenever the active profile changes; `boot
   core imports an `sstp://user:pass@host:port?sni=&insecure=1&auth=mschapv2&mppe=1#name` link, and the app only
   lists it (`protocolCatalog` leaves it in "other", `essentialFields` asks for username, password, host and TLS,
   `sstp-server` is hidden). The picker shows it once `assets/config_editor/config_schema.json` is regenerated.
+- **OpenConnect (AnyConnect):** `openconnect` (Cisco AnyConnect, ocserv, GlobalProtect, Fortinet, F5, Pulse, Juniper;
+  `with_openconnect`) is a core endpoint too. The core imports an `openconnect://user:pass@host:port?flavor=&group=&sni=&insecure=1#name`
+  link. Its errors are in the words of OpenVPN's, so `OvpnPrompt` asks for the user name and password, or for trust; the fingerprint is of the
+  certificate's **public key** (`TrustCertificateDialog.publicKey`), pinned as `tls.peer_fingerprint: "sha256:<hex>"`. What the server asks
+  beyond these (a one-time code, a group) is a form its login waits with, `OutboundInfo.authChallenge`: `OvpnPrompt` shows it
+  (`OvpnAnswerNeed`, `AuthChallengeDialog`) and gives the answer to that same login (`HiddifyCoreService.answerAuthChallenge`).
+  Nothing of it is saved and nothing reconnects, as a code works once; a wrong code comes back as a form with another id, which
+  is asked for again. A field may be left empty: the server says when it wants more. OpenVPN's challenges come the same way. A VPN
+  that a proxy goes through is in no group: the main list has it in `detours`, which `OvpnPrompt` reads too. A sign-in in a browser is only shown as the error of the proxy.
+- **Security step of the wizard:** only for a type whose `tls` has an `enabled` field. OpenVPN, OpenConnect and MASQUE are always in
+  TLS of their own, and the core refuses `enabled` or `utls` there.
 - **IKEv2 links:** the core imports a `zedsecure://` link (the ZedSecure app's: base64url JSON with a name and one
   server) of kind `ikev2` as an `ikev2-client`. Its other kinds, a secret encrypted for that app (`zsx:`) and a
   certificate that is only in a phone's key store are refused with the reason.
@@ -245,8 +268,12 @@ with no profile, or one that is gone, whenever the active profile changes; `boot
 
 - The app never parses proxy links. A profile that fails to import is a hiddify-core question
   (`Parse`), unless the download itself failed.
-- `validateConfig` changes the running core's options to the validated profile's. A later reconnect
-  puts the active profile's options back; two parses must not run at once.
+- The core has one set of options, which a parse, a start and a reload each read as they are asked for: the
+  options and the call that reads them go together, one pair at a time (`HiddifyCoreService._inOptionsOrder`).
+- A download can take a minute: an update saves only what it brought, never the name or the override as they
+  were before it (`_keepingChanges`). Adding a link that is a profile already changes its name and update
+  interval, and keeps the rest of the override (`_withGiven`). Saving a profile's page is no update:
+  `lastUpdate` of a subscription stays.
 - `getByUrl` matches the whole link, in any letter case: a link that is part of another profile's link is
   another profile. An update of a known profile goes by its id, never by its link.
 - The update interval is in hours in `UserOverride`, and in seconds in the database column.

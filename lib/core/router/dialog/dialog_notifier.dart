@@ -31,10 +31,12 @@ import 'package:hiddify/features/crash_report/widget/crash_report_dialog.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hiddify/features/profile/model/received_subscription.dart';
+import 'package:hiddify/features/profile/model/skipped_links.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/remove_inactive_profiles_dialog.dart';
 import 'package:hiddify/features/profile/widget/download_failure_dialog.dart';
 import 'package:hiddify/features/profile/widget/invalid_profile_dialog.dart';
+import 'package:hiddify/features/profile/widget/skipped_links_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_tags_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_dialog.dart';
@@ -56,19 +58,23 @@ class DialogNotifier extends _$DialogNotifier {
   @override
   void build() {}
 
-  /// Shows [child], a dialog of a feature's own, and answers what it pops with.
-  Future<T?> show<T>(Widget child) => _show<T>(child);
+  /// Shows [child], a dialog of a feature's own, and answers what it pops with. With [barrierDismissible]
+  /// false a tap beside it does not close it.
+  Future<T?> show<T>(Widget child, {bool barrierDismissible = true}) =>
+      _show<T>(child, barrierDismissible: barrierDismissible);
 
-  Future<T?> _show<T>(Widget child) async {
+  Future<T?> _show<T>(Widget child, {bool barrierDismissible = true}) async {
     final context = rootNavKey.currentContext;
     if (context == null) return null;
     // ref.read(popupCountNotifierProvider.notifier).increase();
-    return await Navigator.of(context).push<T>(DialogRoute(context: context, builder: (context) => child)).then((
-      value,
-    ) {
-      // ref.read(popupCountNotifierProvider.notifier).decrease();
-      return value;
-    });
+    return await Navigator.of(context)
+        .push<T>(
+          DialogRoute(context: context, barrierDismissible: barrierDismissible, builder: (context) => child),
+        )
+        .then((value) {
+          // ref.read(popupCountNotifierProvider.notifier).decrease();
+          return value;
+        });
   }
 
   /// [hint] says which code to scan.
@@ -386,6 +392,9 @@ class DialogNotifier extends _$DialogNotifier {
   }) async {
     return await _show<void>(InvalidProfileDialog(failure: failure, received: received, action: action));
   }
+
+  /// The configs of a profile just saved that could not be read, each with its reason.
+  Future<void> showSkippedLinks(SkippedLinks skipped) => _show<void>(SkippedLinksDialog(skipped: skipped));
 
   /// Mode B: VPN needs elevated admin_bgservice.
   Future<VpnAdminBgDialogResult> showVpnAdminBgService({

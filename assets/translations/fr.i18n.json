@@ -379,7 +379,9 @@
         "adminPreferenceAskEachTime": "Demander à chaque fois",
         "adminPreferencePreferAdmin": "Toujours utiliser l’autorisation administrateur",
         "adminPreferencePreferNoAdmin": "Toujours continuer sans autorisation administrateur",
-        "adminPreferenceReset": "Demander à chaque fois l’autorisation administrateur"
+        "adminPreferenceReset": "Demander à chaque fois l’autorisation administrateur",
+        "chainAppSetting": "Réglage de l’app ($value)",
+        "chainProfileDefault": "Valeur par défaut du profil ($value)"
       },
       "filter": {
         "keepNames": "Seulement les noms correspondants",
@@ -465,6 +467,7 @@
         "alwaysOnVpn": "VPN toujours activé",
         "actionAtClosing": "À la fermeture de la fenêtre",
         "autoStart": "Lancer au démarrage",
+        "autoStartMsg": "Se reconnecte s’il était connecté quand vous avez quitté l’app",
         "silentStart": "Démarrer réduit",
         "ignoreBatteryOptimizations": "Désactiver l'optimisation de la batterie",
         "ignoreBatteryOptimizationsMsg": "Supprimer les restrictions pour une performance VPN optimale",
@@ -733,6 +736,8 @@
         "closedInVpn": "fermé en mode VPN, sauf en partage",
         "proxySecret": "Secret du proxy",
         "noSecret": "Sans secret : toute app ou tout appareil qui atteint le port peut l'utiliser",
+        "vpnNeedsSecret": "Définissez un secret du proxy pour partager en mode VPN",
+        "killSwitchBlocksLan": "Le kill switch bloque le réseau local. Autorisez-le là-bas pour partager",
         "generateSecret": "En générer un nouveau",
         "removeSecret": "Supprimer le secret ?",
         "removeSecretMsg": "Sans secret, toute app de cet appareil, et tout appareil du réseau en partage, peut utiliser le proxy sans utilisateur ni mot de passe. À vos risques.",
@@ -801,7 +806,8 @@
             "msg": "Ajoute un bouclier supplémentaire pour garder vos données privées, même si votre profil principal n'est pas fiable"
           },
           "mainProfile": {
-            "title": "Profil principal"
+            "title": "Profil principal",
+            "ownChain": "Ce profil a son propre réglage"
           },
           "unblocker": {
             "title": "Débloqueur",
@@ -1257,6 +1263,8 @@
       "pickByHand": "Choisir les proxys vous-même",
       "region": "Région",
       "anyRegion": "Toute région",
+      "sameCountry": "Sortie dans le pays du serveur",
+      "sameCountryHint": "Écarte les proxys dont le serveur et la sortie sont dans des pays différents, et certains derrière un CDN",
       "keepAnswering": "Garder ceux qui répondent",
       "keepingAnswering": "Seuls ceux qui répondent sont actifs",
       "answering": "Répondent",
@@ -1288,6 +1296,9 @@
       "wake": "Tout lancer pour tester",
       "offline": "Connectez-vous pour voir leur ping et les tester.",
       "offlineTitle": "Non connecté",
+      "otherProfileTitle": "Profil non actif",
+      "otherProfile": "Un autre profil est actif. Passez à celui-ci et connectez-vous pour voir son ping.",
+      "switchProfile": "Changer",
       "shown": "$n affichés",
       "noMatch": "Aucun proxy ne correspond",
       "chosenHint": "Touchez un proxy ci-dessus pour le choisir",

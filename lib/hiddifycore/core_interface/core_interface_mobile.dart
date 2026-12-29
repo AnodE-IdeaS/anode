@@ -258,7 +258,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   Future<CoreStatus> setupBackground(String path, String name) async {
     // Stop any previous VPN gRPC server. A stuck port is logged but start is
     // still attempted — Android waits out Stopping before the core's setup.
-    if (!await stop()) {
+    if (!await stop(byUser: false)) {
       loggy.warning('previous background core still closing; starting anyway');
     }
     await _freeBackgroundPort();
@@ -305,7 +305,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
     loggy.info('Waiting for starting core finished after ${DateTime.now().difference(waitingSince).inMilliseconds}ms');
 
     if (!await waitUntilPort(portBack, true, null)) {
-      await stopMethodChannel();
+      await stopMethodChannel(byUser: false);
       return const CoreStatus.stopped(
         alert: CoreAlert.startService,
         message: 'the VPN service started, but its core did not answer',
@@ -386,7 +386,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   }
 
   @override
-  Future<bool> stop() async {
+  Future<bool> stop({required bool byUser}) async {
     // Always ask the platform to stop: on iOS the tunnel can be up while the
     // extension gRPC port is unreachable (new app process / mTLS key), and
     // skipping disconnect left the VPN stuck in Settings.
@@ -397,7 +397,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
     final began = DateTime.now();
     final slow = Timer(_hangCheckAfter, _checkForHang);
     try {
-      await stopMethodChannel();
+      await stopMethodChannel(byUser: byUser);
       if (!await isPortOpen('127.0.0.1', portBack)) {
         _isBgClientAvailable = false;
         return true;
@@ -426,8 +426,9 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
     }
   }
 
-  Future stopMethodChannel() async {
-    await methodChannel.invokeMethod('stop');
+  /// Android keeps the kill switch's block when the stop is not the user's.
+  Future stopMethodChannel({required bool byUser}) async {
+    await methodChannel.invokeMethod('stop', {'byUser': byUser});
   }
 
   @override

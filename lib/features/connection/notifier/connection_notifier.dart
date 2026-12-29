@@ -16,6 +16,7 @@ import 'package:hiddify/features/profile/data/profile_path_resolver.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/features/window/notifier/window_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -91,6 +92,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     ref.onDispose(() => _storeReviewWatch = null);
     listenSelf((previous, next) {
       if (previous == next) return;
+      _changed?.complete();
+      _changed = null;
       if (next case AsyncData(value: Connected())) {
         if (previous case AsyncData(:final value) when !value.isConnected) _watchForStoreReview();
       } else {
@@ -106,11 +109,18 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
         await following(() => reconnect(next));
       }
     });
+    // ConfigOptionNotifier follows the settings of a connection that is up; one that changes on the way
+    // there may have come too late for the core
+    ref.listen(ConfigOptions.singboxConfigOptions, (previous, next) async {
+      if (previous == null || previous == next || state.value is! Connecting) return;
+      await following(() async => reconnect(await ref.read(activeProfileProvider.future)));
+    });
     // Do not watch coreRestartSignal here. A mid-connect client switch (macOS stop-before-start)
     // increments that signal, rebuilds this stream to Disconnected, and leaves SingleCall locked so
     // further taps are ignored with no error. Proxy/stats notifiers already watch the signal.
 
     yield* _connectionRepo.watchConnectionStatus().doOnData((event) {
+      _reported = event;
       // A failed startup attempt is retried (see _restoreWithRetries): the user still wants to be
       // connected, and clearing it here made the first retry give up as if they had disconnected.
       if (event case Disconnected(connectionFailure: final _?) when PlatformUtils.isDesktop && !_restoring) {
@@ -127,6 +137,9 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       }
     });
   }
+
+  /// The last status the core reported; [state] also shows what the app is about to do.
+  ConnectionStatus? _reported;
 
   ConnectionRepository get _connectionRepo => ref.read(connectionRepositoryProvider);
 
@@ -152,6 +165,32 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     if (state case AsyncData(:final value)) {
       if (value case Disconnected()) await _connect();
     }
+  }
+
+  /// Makes the profile [id] the active one and connects with it. A running connection follows the
+  /// change by itself (see [build]); a stopped one is started only once [activeProfileProvider] tells of
+  /// the change, as the connect reads the profile there and would start the one before.
+  Future<void> connectWith(String id) async {
+    final profiles = await ref.read(profileRepositoryProvider.future);
+    final before = ref.read(activeProfileProvider).value?.id;
+    final failure = (await profiles.setAsActive(id).run()).getLeft().toNullable();
+    if (failure != null) {
+      loggy.warning("could not make [$id] the active profile", failure);
+      return ref
+          .read(dialogNotifierProvider.notifier)
+          .showCustomAlertFromErr(failure.present(ref.read(translationsProvider).requireValue));
+    }
+    final switched = Completer<bool>();
+    final watch = ref.listen(activeProfileProvider, (_, next) {
+      if (switched.isCompleted || !next.hasValue) return;
+      final active = next.value?.id;
+      // a third one: the user went on to another profile meanwhile, or deleted this one
+      if (active == id || active != before) switched.complete(active == id);
+    }, fireImmediately: true);
+    final isActive = await switched.future;
+    watch.close();
+    if (!isActive) return;
+    if (state case AsyncError() || AsyncData(value: Disconnected())) await toggleConnection();
   }
 
   /// Restores the tunnel on desktop start when the user had it running before quitting,
@@ -241,41 +280,116 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     }
   }
 
+  /// Numbers the wishes for another profile or setting: only the newest counts.
+  int _wishes = 0;
+
+  /// A replaced wish asked for a restart (see [reconnect]): the one that replaced it makes it.
+  bool _restartWished = false;
+
+  /// The connect or reconnect that a wish waited for failed, and said nothing: the wish connects.
+  bool _failedForWish = false;
+
+  /// Makes the connection run [profile] with the settings as they are now.
+  ///
+  /// One connect or reconnect runs at a time. A change that comes during one waits for its end, and
+  /// for a connection on its way to be up; when several wait, only the newest is made. A disconnect
+  /// waits for nothing and ends them all.
+  ///
   /// [restart] restarts the core even when the profile builds the config it already runs: a hot reload
   /// changes nothing then, and an OpenVPN client its server refused for good stays as it is.
   Future<void> reconnect(ProfileEntity? profile, {bool restart = false}) async {
-    if (state case AsyncData(:final value) when value.isRunning) {
-      if (profile == null) {
-        loggy.info("no active profile, disconnecting");
-        return _disconnect();
-      }
-      loggy.info("active profile changed, reconnecting");
-      await ref.read(Preferences.startedByUser.notifier).update(true);
-      final disableMemoryLimit = ref.read(Preferences.disableMemoryLimit);
-      await _connectionRepo.reconnect(profile, disableMemoryLimit, restart: restart).mapLeft((err) async {
-        loggy.warning("error reconnecting", err);
-        state = AsyncError(err, StackTrace.current);
-        await ref
-            .read(dialogNotifierProvider.notifier)
-            .showCustomAlertFromErr(err.present(ref.read(translationsProvider).requireValue));
-      }).run();
+    if (!_isUpOrConnecting) return;
+    if (profile == null) {
+      loggy.info("no active profile, disconnecting");
+      return _disconnect();
     }
+    final wish = ++_wishes;
+    final epoch = _connectEpoch;
+    _restartWished |= restart;
+    while (_singleStart.isRunning || state.value is Connecting) {
+      await Future.any([if (_singleStart.isRunning) _singleStart.ended, _stateChange()]);
+      if (wish != _wishes || epoch != _connectEpoch) return loggy.debug("reconnect replaced by a newer wish");
+    }
+    if (_failedForWish) {
+      _failedForWish = false;
+      _restartWished = false;
+      loggy.info("the connect before failed, connecting with the newer profile or settings");
+      await ref.read(Preferences.startedByUser.notifier).update(true);
+      if (epoch != _connectEpoch) return ref.read(Preferences.startedByUser.notifier).update(false);
+      await _connect();
+      return;
+    }
+    if (!(state.value?.isRunning ?? false)) return;
+    final restarts = _restartWished;
+    _restartWished = false;
+    final failure = await _singleStart.run(
+      () => _reconnect(profile, epoch, wish, restart: restarts),
+      onIgnored: null,
+    );
+    if (failure == null) return;
+    await ref
+        .read(dialogNotifierProvider.notifier)
+        .showCustomAlertFromErr(failure.present(ref.read(translationsProvider).requireValue));
+  }
+
+  bool get _isUpOrConnecting =>
+      _singleStart.isRunning || (state.hasValue && !state.hasError && (state.value!.isRunning || state.value is Connecting));
+
+  Completer<void>? _changed;
+
+  /// Completes with the next change of [state].
+  Future<void> _stateChange() => (_changed ??= Completer<void>()).future;
+
+  /// Returns the failure to show; null when it worked, or something newer took its place.
+  Future<ConnectionFailure?> _reconnect(ProfileEntity profile, int epoch, int wish, {required bool restart}) async {
+    loggy.info("active profile or settings changed, reconnecting");
+    await ref.read(Preferences.startedByUser.notifier).update(true);
+    if (epoch != _connectEpoch) {
+      // the user disconnected meanwhile, which that has just overwritten
+      await ref.read(Preferences.startedByUser.notifier).update(false);
+      return null;
+    }
+    final disableMemoryLimit = ref.read(Preferences.disableMemoryLimit);
+    final result = await _connectionRepo.reconnect(profile, disableMemoryLimit, restart: restart).run();
+    final err = result.getLeft().toNullable();
+    if (err == null) return null;
+    // the status that came with the failure is on its way through the stream
+    await Future<void>.delayed(Duration.zero);
+    // the user disconnected meanwhile: that this did not connect is what they asked for
+    if (epoch != _connectEpoch) {
+      loggy.info("reconnect superseded, ignoring its failure", err);
+      return null;
+    }
+    loggy.warning("error reconnecting", err);
+    // what the core says, not the failure: one that came before the core was asked (terms not
+    // agreed, a bad option) leaves the connection up, to be used, changed and disconnected
+    final up = _reported?.isRunning ?? false;
+    state = AsyncData(up ? _reported! : Disconnected(err));
+    if (wish == _wishes) return err;
+    _failedForWish = !up;
+    return null;
   }
 
   Future<void> abortConnection() async {
+    // a reconnect that failed may have left the connection before it running
+    if (state.hasError) return _disconnect();
     if (state case AsyncData(:final value)) {
       switch (value) {
         case Connected() || Waiting() || NoAvailableProxies() || Connecting() || HotReloading():
           loggy.debug("aborting connection");
-          await _disconnect();
+          return _disconnect();
         default:
       }
     }
+    // Not connected, but maybe since the core failed: the kill switch's firewall stayed then, and with the app
+    // or the profile gone nothing would tell the user why the computer is offline.
+    await _connectionRepo.releaseKillSwitch();
   }
 
+  /// The connect or reconnect under way: one at a time.
   final _singleStart = SingleCall();
 
-  /// Bumped on disconnect / stuck-retry so a superseded in-flight connect cannot overwrite UI.
+  /// Bumped on disconnect / stuck-retry so a superseded in-flight connect or reconnect cannot overwrite UI.
   int _connectEpoch = 0;
 
   /// Returns the failure when this call's connect failed, null otherwise. With [reportFailure]
@@ -288,7 +402,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       loggy.warning("connect was blocked by a stuck in-flight start; cancelling then retrying");
       _connectEpoch++;
       _singleStart.reset();
-      await _connectionRepo.disconnect().mapLeft((err) {
+      await _connectionRepo.disconnect(byUser: false).mapLeft((err) {
         loggy.debug("cancel-before-retry disconnect: $err");
       }).run();
     }
@@ -316,6 +430,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       return null;
     }
     if (epoch != _connectEpoch) return null;
+    _failedForWish = false;
+    final wish = _wishes;
     // Read before connecting: a failed start sends the core restart signal, which marks this
     // notifier out of date until the next frame, and debug builds refuse any ref call until then.
     final dialogs = ref.read(dialogNotifierProvider.notifier);
@@ -337,6 +453,13 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     ).flatMap((_) => _connectionRepo.connect(activeProfile, disableMemoryLimit));
     await connect.mapLeft((ConnectionFailure err) async {
       if (epoch != _connectEpoch) return;
+      if (wish != _wishes) {
+        // the user went on to another profile or setting, which connects now
+        loggy.info("error connecting, a newer wish follows", err);
+        _failedForWish = true;
+        state = AsyncData(Disconnected(err));
+        return;
+      }
       failure = err;
       if (!reportFailure) {
         loggy.warning("error connecting, will retry", err);
@@ -412,13 +535,23 @@ class SingleCall {
 
   bool get isRunning => _running;
 
+  Completer<void> _ended = Completer<void>()..complete();
+
+  /// Completes once no task runs: the current one has ended, or a [reset] gave it up.
+  Future<void> get ended => _ended.future;
+
   bool get isStale =>
       _running && _started != null && DateTime.now().difference(_started!) > const Duration(seconds: 25);
 
   void reset() {
     _generation++;
+    _release();
+  }
+
+  void _release() {
     _running = false;
     _started = null;
+    if (!_ended.isCompleted) _ended.complete();
   }
 
   Future<T> run<T>(Future<T> Function() task, {required T onIgnored}) async {
@@ -427,15 +560,13 @@ class SingleCall {
     final generation = _generation;
     _running = true;
     _started = DateTime.now();
+    _ended = Completer<void>();
     try {
       return await task();
     } finally {
       // A reset can let another task start before this one completes.
       // Only the task that still owns the gate may release it.
-      if (generation == _generation) {
-        _running = false;
-        _started = null;
-      }
+      if (generation == _generation) _release();
     }
   }
 }

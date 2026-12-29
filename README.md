@@ -21,7 +21,7 @@ AnodE is built on the work of the open-source community. Thank you to:
 
 | Project | Author | What AnodE uses | Licence |
 |---|---|---|---|
-| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.1` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
+| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.2.b3` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
 | [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
@@ -146,7 +146,7 @@ AnodE TV talks to your router's local LuCI web API using your router's LuCI user
 
 ## Supported protocols
 
-Powered by `hiddify-core` (`v6.2.1` / `sing-box`), AnodE speaks every protocol shipped in both **Hiddify** and **F-UI**:
+Powered by `hiddify-core` (`v6.2.2.b3` / `sing-box`), AnodE speaks every protocol shipped in both **Hiddify** and **AnodE Panel**:
 
 | Category | Protocols |
 |---|---|
@@ -160,6 +160,23 @@ Powered by `hiddify-core` (`v6.2.1` / `sing-box`), AnodE speaks every protocol s
 ## Changelog
 
 Every release updates both this file and [README.fa.md](README.fa.md); CI automatically enforces matching changelog entries and publishes them to the GitHub Release notes.
+
+### v6.2.2 (2026-12-29)
+
+Synced to upstream **Hiddify v6.2.2.b3** (`7c147de1`, Flutter `3.50.3`) and the matching **2026-12-28 `hiddify-core`** build so every protocol stays in full sync with **AnodE Panel v1.7.2.0** (including Sudoku's bounded `recvqueue` multiplex fix), plus a complete IPC-based fix for the iOS `"background core is not started yet!"` connection error.
+
+**AnodE changes:**
+- **Complete fix for iOS `"background core is not started yet!"` on sideloaded / re-signed IPAs:**
+  - `VPNManager.connect` now passes Runner's `grpc/client.crt` and `UseMtls` directly to `HiddifyPacketTunnel` via `startVPNTunnel(options:)`, and `ExtensionProvider.startTunnel` installs and explicitly trusts it via `HiddifyCore.addGrpcClientPublicKey` — so mTLS handshakes succeed even when a signing service gives Runner and `HiddifyPacketTunnel` different or missing App Groups.
+  - `PacketTunnelProvider.handleAppMessage` now serves the live in-memory `HiddifyCore.getServerPublicKey()` (`grpc_cert`) and tunnel diagnostics (`grpc_diag`) directly over `NETunnelProviderSession` IPC.
+  - `CoreInterfaceMobile.setupBackground` fetches the live server certificate over IPC (falling back to `grpc/server.pem`), verifies `HelloClient.sayHello` with retries before declaring `CoreStarted`, falls back automatically if the tunnel started without mTLS, and reports exact tunnel diagnostics instead of hiding errors.
+  - On iOS, `HiddifyCoreService.start` syncs `changeHiddifySettings` directly over `bgClient` and sends `configContent` inline in `StartRequest` so profiles and Iran routing rules work even without a shared App Group container, and surfaces the underlying gRPC detail on `StatusCode.unavailable`.
+- **Synchronized `hiddify-core` & AnodE Panel protocols:** configured CI (`CORE_URL` override while keeping `CHANNEL=prod`) to pull the matching 2026-12-28 `hiddify-core` binaries across all 6 OS targets, keeping **Sudoku** (4 MB bounded multiplex `recvqueue` + 5s stall eviction + WebSocket REALITY fix), **TrustTunnel**, **Mieru**, **CottenDNS**, and **Soar** in full sync with **AnodE Panel v1.7.2.0**.
+
+**Key upstream Hiddify v6.2.2.b3 highlights (98 commits since v6.2.1):**
+- **Protocols & core:** updated `hiddify-core` with Sudoku multiplex memory-limit & crash fixes, AnyTLS default ALPN (`h2`/`http/1.1`/`h3`), uTLS case-insensitive fingerprints, XHTTP split download server fix, OpenConnect (AnyConnect) interactive login + OTP + trusted-certificate persistence, manual **Aether** setup, `zedsecure://` IKEv2 & `ssh://` link import, WARP over MASQUE QUIC connection-ID toggle, custom path & non-TLS behind HTTPS proxy, Decoy222 dial mode, and improved balancer server scoring & failover.
+- **Routing, checks & filters:** pre-connect **Route Tester** (by site, IP, app, port, network), **Perplexity**, **AWS**, and **Telegram** service checks, proxy filter for exit in server's country, per-profile extra security / Unblocker selection, option to use only remote DNS, unified Keep-Top & proxy filter dialog, searchable proxy picker in routing rules, and option to block unmatched traffic.
+- **Platform & UI fixes:** fixed swapped upload/download labels in Persian, iOS live widget state/ping/server updates while app is closed, iOS OOM crash report prompt, Windows portable launch without VC++ runtime, Linux AppImage auto-start & kill-switch LAN sharing notice, macOS/desktop kill-switch & disconnect race fixes, and non-fatal handling of individual broken links inside subscriptions.
 
 ### v6.2.1 (2026-12-27)
 

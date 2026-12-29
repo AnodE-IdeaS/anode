@@ -44,6 +44,9 @@ int firstFoundCount(int keep) => keep <= 0 ? 0 : max(2 * keep, min(20, 4 * keep)
 /// (hiddify-core config.KeepTopAnswering).
 const keepTopAnswering = -2;
 
+/// The security keep top keeps for "REALITY only" (hiddify-core config.ProxySecurity).
+const realitySecurity = 'reality';
+
 /// The proxies of a profile's config, as the core counts them for keep top (UserProxyTags).
 int countProxies(String config) => profileProxies(config).length;
 
@@ -114,6 +117,65 @@ ProxyKinds kindsOf(Iterable<ProfileProxy> proxies) {
   );
 }
 
+/// Whether a proxy of [type], [transport] and [security] is of the kinds kept, as the core tells it
+/// (config.KindProxies): of one of [protocols], one of [transports] and one of [securities], each any when
+/// empty, all in lower case. One with no transport or security of its own (null) is kept when its protocol
+/// is named, and not when only transports or security are.
+bool isOfKinds(
+  String type,
+  String? transport,
+  String? security, {
+  required Set<String> protocols,
+  required Set<String> transports,
+  required Set<String> securities,
+}) {
+  final named = protocols.contains(type.toLowerCase());
+  bool fits(Set<String> kinds, String? kind) => kinds.isEmpty || (kind == null ? named : kinds.contains(kind));
+  return (protocols.isEmpty || named) && fits(transports, transport) && fits(securities, security);
+}
+
+/// What the kinds ticked in the filter dialog leave of a profile's proxies: [kept], how many run (all of
+/// them when none is left, as in the core), and beside each choice how many it stands for with what is
+/// ticked in the other sections: ticked, a protocol of [protocols] or a transport of [transports] brings
+/// that many, and REALITY [reality].
+typedef KindCounts = ({int kept, Map<String, int> protocols, Map<String, int> transports, int reality});
+
+/// The [KindCounts] of [proxies]. [protocols] run alone ([only]), or are left out.
+KindCounts countKinds(
+  Iterable<ProfileProxy> proxies, {
+  required Set<String> protocols,
+  required bool only,
+  required Set<String> transports,
+  required bool reality,
+}) {
+  final securities = {if (reality) realitySecurity};
+  final byProtocol = <String, int>{};
+  final byTransport = <String, int>{};
+  var (byReality, kept, notDropped) = (0, 0, 0);
+  for (final p in proxies) {
+    final type = p.type.toLowerCase();
+    bool fits({Set<String>? of, Set<String>? over, Set<String>? secured}) => isOfKinds(
+      type,
+      p.transport,
+      p.security,
+      protocols: of ?? (only ? protocols : const {}),
+      transports: over ?? transports,
+      securities: secured ?? securities,
+    );
+    // left out, a protocol is not named: what has no transport then goes with the transports ticked
+    if (fits(of: only ? {type} : const {})) byProtocol[type] = (byProtocol[type] ?? 0) + 1;
+    if (!only && protocols.contains(type)) continue;
+    notDropped++;
+    if (fits()) kept++;
+    if (p.transport case final transport? when fits(over: const {})) {
+      byTransport[transport] = (byTransport[transport] ?? 0) + 1;
+    }
+    if (p.security == realitySecurity && fits(secured: const {})) byReality++;
+  }
+  if (kept == 0) kept = notDropped > 0 ? notDropped : proxies.length;
+  return (kept: kept, protocols: byProtocol, transports: byTransport, reality: byReality);
+}
+
 /// How many of [proxies] are of [protocols] (any when empty), of [transports] (any when empty) and of
 /// [security] (any when empty), as the core keeps them (config.KindProxies): when none is, they all
 /// run, and it is all of them.
@@ -130,10 +192,7 @@ int countOfKinds(
   if (ps.isEmpty && ts.isEmpty && ss.isEmpty) return all;
   final n = proxies
       .where(
-        (p) =>
-            (ps.isEmpty || ps.contains(p.type.toLowerCase())) &&
-            (ts.isEmpty || ts.contains(p.transport)) &&
-            (ss.isEmpty || ss.contains(p.security)),
+        (p) => isOfKinds(p.type, p.transport, p.security, protocols: ps, transports: ts, securities: ss),
       )
       .length;
   return n == 0 ? all : n;
@@ -262,6 +321,9 @@ extension KeepTopProfile on ProfileEntity {
   /// slower ones rest; 0 for none.
   int get keepTopMaxPing => userOverride?.keepTopMaxPing ?? 0;
 
+  /// Whether only the proxies whose server is in the country of their exit are kept.
+  bool get keepTopSameCountry => userOverride?.keepTopSameCountry ?? false;
+
   /// Whether only proxies of some protocols, transports or security run.
   bool get keepsKinds => keepTopProtocols.isNotEmpty || keepTopTransports.isNotEmpty || keepTopSecurity.isNotEmpty;
 
@@ -271,6 +333,7 @@ extension KeepTopProfile on ProfileEntity {
       keepTags.isNotEmpty ||
       keepsKinds ||
       keepTopMaxPing > 0 ||
+      keepTopSameCountry ||
       (userOverride?.keepTopCountries ?? const []).isNotEmpty ||
       ProfileParser.filterOverride(userOverride).isNotEmpty;
 
@@ -282,15 +345,18 @@ extension KeepTopProfile on ProfileEntity {
       keepTags.isNotEmpty ||
       keepsKinds ||
       keepTopMaxPing > 0 ||
+      keepTopSameCountry ||
       keepTopHeader != null;
 
   /// Keep top leaves some of the profile's proxies at rest: a count, the answering ones, the
-  /// ones of some countries, or the ones within the ping limit.
+  /// ones of some countries, or with their server in the country of their exit, or the ones within
+  /// the ping limit.
   bool get keepsTop =>
       keepTags.isEmpty &&
       (keepTop > 0 ||
           keepTop == keepTopAnswering ||
           keepTopMaxPing > 0 ||
+          keepTopSameCountry ||
           (userOverride?.keepTopCountries?.isNotEmpty ?? false));
 }
 
@@ -393,23 +459,24 @@ class KeepTopNotifier extends _$KeepTopNotifier with AppLogger {
     return ping != null && ConnectionConst.isValidDelay(ping) ? ping : null;
   }
 
-  /// What the profiles whose proxies [wakeAll] runs had saved.
-  final _woken = <String, UserOverride>{};
-
   /// Runs all the proxies of the profile [id] for a while, so the paused ones can be pinged and tested
-  /// while the user chooses; [restore] puts back what was saved.
+  /// while the user chooses; [restore] ends it. Only the connection has it: the profile keeps what is
+  /// saved, also when the system ends the app meanwhile.
   Future<void> wakeAll(String id) => _inOrder(() async {
     final profile = await _saved(id);
-    if (profile == null) return;
-    final override = _woken.putIfAbsent(id, () => profile.userOverride ?? const UserOverride());
-    await _write(profile, override.copyWith(keepTop: -1, keepTags: null));
+    if (profile == null || !await _isActive(profile)) return;
+    final override = profile.userOverride ?? const UserOverride();
+    await ref
+        .read(connectionNotifierProvider.notifier)
+        .reconnect(profile.copyWith(userOverride: override.copyWith(keepTop: -1, keepTags: null)));
   });
 
-  /// Puts back what the profile [id] had saved, after [wakeAll].
+  /// Runs what the profile [id] has saved again, after [wakeAll].
   Future<void> restore(String id) => _inOrder(() async {
-    final override = _woken.remove(id);
-    final profile = override == null ? null : await _saved(id);
-    if (profile != null) await _write(profile, override!);
+    final profile = await _saved(id);
+    if (profile != null && await _isActive(profile)) {
+      await ref.read(connectionNotifierProvider.notifier).reconnect(profile);
+    }
   });
 
   Future<ProfileEntity?> _saved(String id) async =>

@@ -342,6 +342,97 @@ void main() {
     expect(((draft?['tls'] as Map)['utls'] as Map)['fingerprint'], 'chrome');
   });
 
+  // the core refuses uTLS for QUIC and naive, and a proxy of the wizard never connected
+  for (final (type, takes) in [('hysteria2', false), ('tuic', false), ('naive', false), ('trojan', true)]) {
+    testWidgets('the wizard offers a fingerprint for $type: $takes, and adds none by itself', (tester) async {
+      Map<String, dynamic>? draft;
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async => draft = await ProxyWizardPage.open(
+                context,
+                kind: ConfigItemKind.outbound,
+                type: type,
+                tags: const [],
+                data: data,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), 'example.com');
+      await tester.enterText(find.byType(TextField).at(2), '443');
+      var offered = false;
+      for (var i = 0; i < 6 && find.text('Create draft').evaluate().isEmpty; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        for (final field in find.byType(TextField).evaluate().toList()) {
+          final widget = field.widget as TextField;
+          if (find.text('Create draft').evaluate().isEmpty && (widget.controller?.text.isEmpty ?? false) && i == 0) {
+            await tester.enterText(find.byWidget(widget), 'secret');
+          }
+        }
+        await tester.pumpAndSettle();
+        final tls = find.text('TLS');
+        if (type == 'trojan' && tls.evaluate().isNotEmpty) {
+          await tester.tap(tls.first);
+          await tester.pumpAndSettle();
+        }
+        offered |= find.byKey(const ValueKey('tls.utls.fingerprint')).evaluate().isNotEmpty;
+      }
+      await tester.tap(find.text('Create draft'));
+      await tester.pumpAndSettle();
+      expect(offered, takes);
+      expect((draft?['tls'] as Map)['enabled'], true);
+      expect((draft?['tls'] as Map).containsKey('utls'), false);
+    });
+  }
+
+  // their TLS has no `enabled` and no `utls`, and the core refuses a config with an unknown field (#3102)
+  for (final (type, steps) in [('openconnect', 3), ('openvpn-client', 2), ('masque', 3)]) {
+    testWidgets('the wizard has no security step for $type, which is always in TLS', (tester) async {
+      Map<String, dynamic>? draft;
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async => draft = await ProxyWizardPage.open(
+                context,
+                kind: type == 'masque' ? ConfigItemKind.outbound : ConfigItemKind.endpoint,
+                type: type,
+                tags: const [],
+                data: data,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 1 of $steps'), findsOneWidget);
+      if (type != 'openconnect') return;
+      await tester.enterText(find.byType(TextField).at(1), 'vpn.example.com');
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Login group'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'alice');
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create draft'));
+      await tester.pumpAndSettle();
+      expect(draft, isNotNull);
+      expect(draft!.containsKey('tls'), isFalse);
+      expect(draft!['username'], 'alice');
+    });
+  }
+
   testWidgets('a repeated proxy is marked; which ones run is not set here', (tester) async {
     final copy = {...(config['outbounds']! as List<dynamic>)[0] as Map<String, dynamic>, 'tag': 'my-vless copy'};
     final json = jsonEncode({

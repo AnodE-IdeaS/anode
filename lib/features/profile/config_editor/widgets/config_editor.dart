@@ -87,9 +87,7 @@ class ConfigEditor extends HookConsumerWidget {
         otherTags: tagsExcept(textOf(item['tag'])),
       );
       if (edited == null) return;
-      doc.replace(kind, index, edited);
-      // the proxies that connect through this one follow its new name
-      if (textOf(edited['tag']) case final String tag when tag.isNotEmpty) doc.retarget(textOf(item['tag']) ?? '', tag);
+      doc.edit(kind, index, edited);
       commit();
     }
 
@@ -117,7 +115,8 @@ class ConfigEditor extends HookConsumerWidget {
 
     void remove(ConfigItemKind kind, int index) {
       final removed = doc.removeAt(kind, index);
-      final name = textOf(removed['tag']) ?? textOf(removed['type']) ?? '';
+      // the name its card shows, without the core's numbering of duplicates
+      final name = baseTag(textOf(removed['tag']) ?? textOf(removed['type']) ?? '');
       final detached = doc.retarget(textOf(removed['tag']) ?? '', null);
       commit();
       ref
@@ -722,15 +721,22 @@ class _ConfigJsonPage extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final latest = useRef(json);
+    final editor = useMemoized(JsonEditorController.new);
+    // the last edit too, which the editor reports a moment later; a text that is no JSON stays open
+    Future<void> done() async {
+      if (await editor.flush() && context.mounted) Navigator.of(context).pop(latest.value);
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(t.pages.configEditor.jsonTitle),
         actions: [
-          FilledButton(onPressed: () => Navigator.of(context).pop(latest.value), child: Text(t.common.done)),
+          FilledButton(onPressed: done, child: Text(t.common.done)),
           const Gap(12),
         ],
       ),
       body: JsonEditor(
+        controller: editor,
         json: json,
         expandedObjects: const ['outbounds', 'endpoints'],
         enableHorizontalScroll: true,

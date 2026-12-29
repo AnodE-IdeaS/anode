@@ -24,7 +24,8 @@ the sing-box config from it. App-only preferences (window, language, intro, …)
    kebab-case key (`resolve-destination`, `mixed-port`, …).
 2. `ConfigOptions.singboxConfigOptions` watches all of them and builds a `SingboxConfigOption`
    (`_singboxConfigOptions`). With the kill switch on, the result goes through `withKillSwitch`
-   (VPN mode, strict route, no system proxy).
+   (VPN mode, strict route, no system proxy; without "Custom routing" also no region bypass, no
+   direct `default-outbound` and no `unowned-tun` bypass).
 3. At connect, `ConfigOptionRepository.fullOptionsOverrided(profile.profileOverride())` puts the
    profile's overrides on top. A profile cannot change the kill switch or the user's own block-QUIC
    choice, and keeps the user's DNS behind extra security.
@@ -45,6 +46,8 @@ the sing-box config from it. App-only preferences (window, language, intro, …)
    catch-all block-QUIC reject (a proxy rule keeps its own), and keeps the remote DNS as the DNS
    default. `block` refuses what no rule matches (#3079): the core adds a last route rule with no
    condition that rejects at once, and `route.final` stays the proxy, for the core's own requests.
+   Where the engine runs in another process than the app (all but Android), the app's downloads would be
+   refused too: they go by the app's own port (`app-proxy-port`, `appProxyProvider`), which the core lets out.
    Names are still resolved. A profile cannot change it.
 7. `network-bonding` (off by default, `ConfigOptions.combineNetworks`, "Combine internet connections" on the
    routing options page): the core spreads the TCP connections to the proxies over all the networks of
@@ -60,6 +63,11 @@ the sing-box config from it. App-only preferences (window, language, intro, …)
    NextDNS over DoH can stop being used after one failure (#3058). With it, names do not resolve while
    that server does not answer. The direct DNS keeps its fallbacks. A profile cannot change it, and its own
    `remote-dns-address` is not applied while it is on.
+9. `tls-tricks` (the TLS tricks page): the fragment (`enable-fragment`, with `fragment-packets`: `tlshello` for the
+   ClientHello alone or `1-1` to `1-5` for the first packets of a connection, `fragment-size`, `fragment-sleep`)
+   and the mixed-case SNI go on every proxy with TLS over TCP, with or without a transport. QUIC proxies and
+   VLESS REALITY are left out, and a fragment in a proxy's own link wins. The SNI spoof is left out of a
+   fragmented proxy. A subscription's `fragment` header always fragments the ClientHello alone.
 
 ## Routing rules
 
@@ -87,6 +95,14 @@ is stored with `!` before it (`TunExcludedRange`). Tailscale's ranges are offere
 on ones go to the core as `route-exclude-address`, which ignores them behind the kill switch and on
 a Linux TUN without auto redirect.
 
+In router mode the page also has the "Start at login" switch of the General page (`AutoStartTile`): a
+device that serves a network has to come back by itself. At start the app connects again when it was
+connected as it quit (`ConnectionNotifier.restoreConnectionOnStartup`). Login here is the desktop's: a
+device nobody logs in to runs the core's command line as a service instead (hiddify-core
+`docs/router-mode.md`). In an AppImage the login entry starts the AppImage file, not the program in its
+temporary mount (`appImageExec`), and an old entry is rewritten once. An installed copy that another AppImage
+started, such as an editor, inherits `APPIMAGE`: it counts only for a program inside its `APPDIR` (`runningAppImage`).
+
 Under Apple's kill switch (`CoreInterface.killSwitchBySystem`: iOS, and macOS with a VPN profile) the
 System and Mixed TUN implementations cannot run. `TunImplementationTile` then offers only the other
 two and says why; a stored System or Mixed stays stored and comes back when the kill switch is off.
@@ -105,12 +121,15 @@ user just changed decides between the two ways below. A setting changed while di
 there, as on iOS such a start uses what the core was last sent. The reload sends all the options, so it is
 applied then too; when it changes the TUN the core refuses the hot reload and is restarted.
 
+Changes that come while one is applied (an options file sets many) are applied together after it. On Android
+App-based routing is followed too: its switch, its mode and its list restart the core, which reads them as it opens the TUN.
+
 - A change of `enable-tun`, `router-mode` or `network-bonding`: a full stop, wait for Disconnected (at most 15 s),
-  and start again.
+  and start again. The kill switch stays closed in between, unless the new mode has none.
 - Anything else: `ConnectionNotifier.reconnect` → `HiddifyCoreService.reload`, a hot reload, with a
   restart when the core cannot hot-reload it. In the iOS VPN, which has 50 MB, that is also the case for
-  another profile and for one of 128 KB or more: a hot reload keeps the old and the new config in
-  memory at once. A hot reload that builds the running config changes nothing. A macOS Network Extension is reloaded over its control port, and the new config is then
+  another profile and for one of 128 KB or more, unless neither the profile nor the settings changed: a
+  hot reload keeps the old and the new config in memory at once. A hot reload that builds the running config changes nothing. A macOS Network Extension is reloaded over its control port, and the new config is then
   saved in the VPN profile (`CoreInterfaceMacOS.reloadManaged`).
 - While disconnected nothing happens; the next connect sends the current options.
 
@@ -138,16 +157,43 @@ applied then too; when it changes the TUN the core refuses the hot reload and is
   `kill-switch`, `kill-switch-allow-lan` and
   `kill-switch-apple-push` (`VPNManager.swift`). Renaming such a key breaks the
   native side.
-- Export is `SingboxConfigOption.toJson()`; import walks the `preferences` map. A key in one and
-  not the other does not round-trip.
+- An options file is `SingboxConfigOption.toJson()` of the user's own options (`ownSingboxConfigOptions`,
+  before the kill switch changes any), plus every key of the `preferences` map the core has no field for
+  (`service-mode`, `github-proxy`, …). Import walks the `preferences` map, then takes the routing rules
+  (`RulesNotifier.importOptions`). A core option missing from `preferences` does not come back: the kill
+  switch's on purpose. Profiles, the app lists and the general settings (`Preferences`) are not in the file.
 - Per-app proxy on Android does not go through the core: `VPNService` reads its preference lists.
-- A list setting kept as JSON (`lan-sharing-allowed-ips`, `lan-sharing-trusted-wifi`, with
-  `mapFrom: decodeStringList, mapTo: jsonEncode`) does not import from an exported options file,
-  whose value is a JSON list, not the stored string: the import skips it. A plain
-  `List<String>` preference is stored joined by `;`, which an SSID may contain.
+- An exported value is what the core gets, not always what is stored: a list kept as JSON text
+  (`mapFrom: decodeStringList, mapTo: jsonEncode`) is a list there, `block-quic` a boolean.
+  `PreferencesNotifier.importValue` takes both. A plain `List<String>` preference is stored joined by
+  `;`, which an SSID may contain.
+- In the desktop VPN modes the privileged service opens the LAN sharing port, and only with a proxy secret
+  set (hiddify-core `adminbg.SharedPort`): without one `LanSharingPreferenceWidget` says so. The ports with no
+  password (tproxy, redirect, direct) never reach the network there. On Windows the service keeps an inbound
+  firewall rule, "Hiddify LAN sharing", for that TCP port while it shares. On Linux the kill switch's firewall
+  stops the answers to the devices unless it allows the local network; the tile says so.
 - The LAN sharing guard (allowed devices, trusted Wi-Fi networks) is checked by the core for each
   connection on the shared ports: a change of network needs no reconnect. The Wi-Fi network is
   known on Windows and Linux only, so the setting shows there only ([desktop control](desktop-control.md)).
+
+## A chain per subscription
+
+A profile can have its own chain, over the settings' one (`ConfigOptions.chainStatus`):
+
+- what the user chose in its details (`ProfileChainSection`, saved as `UserOverride.chain`): off, extra
+  security or the unblocker;
+- while they chose nothing, the extra security mode it asks for (`ProfileParser.askedExtraSecurity`: the
+  `extra-security` header, or the mode a free profile was added with). A subscription can not ask for the
+  unblocker or for off.
+
+`ProfileParser.profileOverride` sends it to the core as `chain-status`. A chain the user chose takes its mode
+(WARP, Psiphon, a profile) and that mode's options from the settings.
+
+`activeChainProvider` is the chain the active profile runs with. Everything that shows or acts on the chain (the
+quick settings, the chain page, the home card and its ping, the widgets) reads it, not `ConfigOptions.chainStatus`.
+`ChainSwitch` changes the chain: in the profile when it has its own, and connects again once the new mode is saved too; otherwise in the settings.
+The chain page says so when the active profile has its own. The terms of WARP and Psiphon are asked for as the
+choice is made (`askChainTerms`), and again at connect while they are not agreed to.
 
 ## Chain hop from another subscription
 

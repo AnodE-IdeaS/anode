@@ -27,7 +27,7 @@
 
 | پروژه | سازنده | نقش در AnodE | مجوز |
 |---|---|---|---|
-| پروژه‌ی [Hiddify](https://github.com/hiddify/hiddify-app) و [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | موتور پروکسی، سرویس‌های ⁦VPN/TUN⁩ سیستم‌عامل‌ها، مسیریابی، ⁦DNS⁩، ویجت‌ها و بنیان برنامه. ⁦AnodE⁩ همان ⁦Hiddify⁩ نسخه‌ی ⁦`6.2.1`⁩ است با رابط کاربری جدید ⁦Shadowrocket⁩ و ابزارهای روتر و تلویزیون. | مجوز ⁦GPL-3.0⁩ (با شرایط ⁦Hiddify⁩) |
+| پروژه‌ی [Hiddify](https://github.com/hiddify/hiddify-app) و [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | موتور پروکسی، سرویس‌های ⁦VPN/TUN⁩ سیستم‌عامل‌ها، مسیریابی، ⁦DNS⁩، ویجت‌ها و بنیان برنامه. ⁦AnodE⁩ همان ⁦Hiddify⁩ نسخه‌ی ⁦`6.2.2.b3`⁩ است با رابط کاربری جدید ⁦Shadowrocket⁩ و ابزارهای روتر و تلویزیون. | مجوز ⁦GPL-3.0⁩ (با شرایط ⁦Hiddify⁩) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | هسته‌ی پروکسی زیربنایی داخل ⁦`hiddify-core`⁩ | GPL-3.0 |
 | [پنل آنود (AnodE Panel)](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | پنل سرور هم‌خانواده *(نام پیشین: F-UI)*؛ ⁦AnodE⁩ پردازش، برچسب‌ها و پینگ همه‌ی پروتکل‌های پنل آنود (**Sudoku**، **Mieru**، **TrustTunnel**، **CottenDNS**، **Soar**) را یکپارچه کرده است | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru)، [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel)، [CottenDNS](https://github.com/WhiteDNS/CottenDNS)، [Soar](https://github.com/getlantern/soar) | enfein، xchacha20-poly1305 / Hiddify، WhiteDNS، Lantern | پروتکل‌های مدرن ضدسانسور با سازگاری کامل بین F-UI و AnodE | GPL-3.0 / MIT / Apache-2.0 |
@@ -162,7 +162,7 @@ sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download
 
 ## پروتکل‌های پشتیبانی‌شده
 
-آنود با بهره‌گیری از ⁦`hiddify-core`⁩ (نسخه‌ی ⁦`v6.2.1`⁩ / ⁦`sing-box`⁩) از همه‌ی پروتکل‌های **Hiddify** و **F-UI** پشتیبانی می‌کند:
+آنود با بهره‌گیری از ⁦`hiddify-core`⁩ (نسخه‌ی ⁦`v6.2.2.b3`⁩ / ⁦`sing-box`⁩) از همه‌ی پروتکل‌های **Hiddify** و **پنل آنود (AnodE Panel)** پشتیبانی می‌کند:
 
 | دسته | پروتکل‌ها |
 |---|---|
@@ -178,6 +178,22 @@ sh -c "$(wget -qO- https://github.com/AnodE-IdeaS/anode/releases/latest/download
 ## تاریخچه‌ی تغییرات
 
 در هر انتشار تازه، هم این فایل و هم [README.md](README.md) به‌روزرسانی می‌شوند؛ سیستم CI به‌طور خودکار وجود یادداشت نسخه در هر دو فایل را بررسی کرده و متن دوزبانه‌ی آن را در صفحه‌ی Release گیت‌هاب منتشر می‌کند.
+
+### نسخه‌ی 6.2.2 (⁦2026-12-29⁩)
+
+همگام‌سازی کامل با **Hiddify نسخه‌ی 6.2.2.b3** (کامیت ⁦`7c147de1`⁩، فلاتر ⁦`3.50.3`⁩) و هسته‌ی هم‌نسخه‌ی **⁦hiddify-core⁩** (تاریخ ⁦2026-12-28⁩) برای سازگاری کامل با همه‌ی پروتکل‌های **AnodE Panel v1.7.2.0** (از جمله اصلاحیه‌ی صف محدود مالتی‌پلکس ⁦Sudoku⁩)، همراه با رفع ریشه‌ای خطای ⁦`"background core is not started yet!"`⁩ در آیفون.
+
+**تغییرات AnodE:**
+- **رفع کامل خطای ⁦`"background core is not started yet!"`⁩ روی آیفون (فایل‌های IPA امضای مجدد):**
+  - انتقال مستقیم گواهی کلاینت (⁦`grpc/client.crt`⁩) و وضعیت ⁦`UseMtls`⁩ از ⁦`VPNManager`⁩ به ⁦`HiddifyPacketTunnel`⁩ از طریق گزینه‌های ⁦`startVPNTunnel`⁩ و ثبت مستقیم آن در ⁦`HiddifyCore.addGrpcClientPublicKey`⁩؛ به این ترتیب حتی اگر ابزار امضای مجدد به برنامه و افزونه‌ی تونل App Group مشترک ندهد، اتصال ⁦mTLS⁩ برقرار می‌شود.
+  - دریافت مستقیم گواهی زنده‌ی سرور تونل (⁦`grpc_cert`⁩) و وضعیت عیب‌یابی (⁦`grpc_diag`⁩) از طریق کانال داخلی ⁦`NETunnelProviderSession`⁩ (با پشتیبانی جایگزین از ⁦`grpc/server.pem`⁩) و آزمایش ⁦`HelloClient.sayHello`⁩ پیش از شروع هسته تا از برقراری کامل کانال ⁦gRPC⁩ اطمینان حاصل شود.
+  - ارسال مستقیم تنظیمات مسیریابی و DNS (⁦`changeHiddifySettings`⁩) و محتوای کامل کانفیگ (⁦`configContent`⁩) به تونل پس‌زمینه از طریق ⁦gRPC⁩ روی iOS تا بدون نیاز به پوشه‌ی مشترک نیز پروفایل و قوانین ایران اجرا شوند، همراه با نمایش دلیل دقیق خطا در صورت بروز مشکل.
+- **همگام‌سازی کامل هسته‌ی ⁦`hiddify-core`⁩ با پروتکل‌های AnodE Panel:** تنظیم CI برای دریافت باینری‌های به‌روز ⁦`hiddify-core`⁩ (2026-12-28) روی همه‌ی ۶ سیستم‌عامل در کنار حفظ حالت تولید (⁦`CHANNEL=prod`⁩)، جهت هماهنگی کامل **Sudoku** (صف محدود ۴ مگابایتی ⁦`recvqueue`⁩، بستن استریم‌های گیرکرده پس از ۵ ثانیه و رفع کرش WebSocket REALITY)، **TrustTunnel**، **Mieru**، **CottenDNS** و **Soar** با **AnodE Panel v1.7.2.0**.
+
+**مهم‌ترین تغییرات Hiddify نسخه‌ی 6.2.2.b3 (۹۸ کامیت پس از 6.2.1):**
+- **پروتکل‌ها و هسته:** به‌روزرسانی ⁦`hiddify-core`⁩ با رفع نشت حافظه و کرش ⁦Sudoku⁩، تنظیم پیش‌فرض ALPN برای ⁦AnyTLS⁩، رفع حساسیت حروف در اثرانگشت ⁦uTLS⁩، رفع اتصال ⁦XHTTP⁩، پشتیبانی کامل از **OpenConnect (AnyConnect)** شامل کد یک‌بارمصرف (OTP) و حفظ گواهی‌های مورد اعتماد، تنظیم دستی **Aether**، درون‌ریزی لینک‌های ⁦`zedsecure://`⁩ و ⁦`ssh://`⁩، گزینه‌ی خاموش کردن QUIC connection ID در ⁦WARP/MASQUE⁩، پشتیبانی از مسیر سفارشی و بدون TLS پشت پروکسی HTTPS، حالت ⁦Decoy222⁩ و بهبود ارزیابی سرورها در بالانسر.
+- **مسیریابی، بررسی سرویس‌ها و فیلترها:** **تست مسیر پیش از اتصال** (بر اساس سایت، آی‌پی، برنامه، پورت و شبکه)، بررسی سرویس‌های **Perplexity**، **AWS** و **تلگرام**، فیلتر پروکسی‌هایی که خروجشان در کشور سرور است، انتخاب امنیت اضافه یا Unblocker برای هر پروفایل، گزینه‌ی استفاده صرف از DNS ریموت، پنجره‌ی یکپارچه‌ی Keep-Top و فیلترها، انتخابگر قابل جستجوی پروکسی در قوانین مسیریابی و امکان مسدودسازی ترافیک بدون قانون.
+- **بهبودهای سکوها و رابط کاربری:** رفع جابه‌جایی برچسب آپلود و دانلود در زبان فارسی، به‌روزرسانی زنده‌ی وضعیت و پینگ ویجت iOS هنگام بسته بودن برنامه، اعلان گزارش کرش حافظه در iOS، اجرای نسخه‌ی پرتابل ویندوز بدون نیاز به نصب VC++ runtime، بهبود اجرای خودکار AppImage و هشدار کیل‌سوئیچ در لینوکس، رفع اشکال‌های کیل‌سوئیچ و قطع اتصال در دسکتاپ و نادیده گرفتن لینک‌های خراب تکی درون سابسکریپشن بدون از کار افتادن کل آن.
 
 ### نسخه‌ی 6.2.1 (⁦2026-12-27⁩)
 

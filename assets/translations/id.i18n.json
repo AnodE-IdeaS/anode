@@ -377,7 +377,9 @@
         "adminPreferenceAskEachTime": "Tanya setiap kali",
         "adminPreferencePreferAdmin": "Selalu gunakan izin administrator",
         "adminPreferencePreferNoAdmin": "Selalu lanjutkan tanpa izin administrator",
-        "adminPreferenceReset": "Tanya setiap kali soal izin administrator"
+        "adminPreferenceReset": "Tanya setiap kali soal izin administrator",
+        "chainAppSetting": "Setelan aplikasi ($value)",
+        "chainProfileDefault": "Bawaan profil ($value)"
       },
       "filter": {
         "keepNames": "Hanya nama yang cocok",
@@ -463,6 +465,7 @@
         "alwaysOnVpn": "VPN selalu aktif",
         "actionAtClosing": "Saat menutup jendela",
         "autoStart": "Mulai saat masuk",
+        "autoStartMsg": "Tersambung lagi jika tersambung saat Anda keluar dari aplikasi",
         "silentStart": "Mulai diminimalkan",
         "ignoreBatteryOptimizations": "Nonaktifkan optimasi baterai",
         "ignoreBatteryOptimizationsMsg": "Hapus batasan untuk kinerja VPN yang optimal",
@@ -731,6 +734,8 @@
         "closedInVpn": "tertutup di mode VPN, kecuali dibagikan",
         "proxySecret": "Rahasia proksi",
         "noSecret": "Tanpa rahasia: aplikasi atau perangkat apa pun yang mencapai port dapat memakainya",
+        "vpnNeedsSecret": "Atur rahasia proksi untuk berbagi di mode VPN",
+        "killSwitchBlocksLan": "Kill switch memblokir jaringan lokal. Izinkan di sana untuk berbagi",
         "generateSecret": "Buat baru",
         "removeSecret": "Hapus rahasia?",
         "removeSecretMsg": "Tanpa rahasia, aplikasi apa pun di perangkat ini, dan perangkat apa pun di jaringan saat berbagi, dapat memakai proksi tanpa pengguna atau kata sandi. Risiko ditanggung sendiri.",
@@ -799,7 +804,8 @@
             "msg": "Menambahkan pelindung ekstra untuk menjaga privasi data Anda, bahkan jika profil utama Anda tidak dipercaya"
           },
           "mainProfile": {
-            "title": "Profil utama"
+            "title": "Profil utama",
+            "ownChain": "Profil ini punya setelan sendiri"
           },
           "unblocker": {
             "title": "Pembuka blokir",
@@ -1255,6 +1261,8 @@
       "pickByHand": "Pilih proksi sendiri",
       "region": "Wilayah",
       "anyRegion": "Wilayah apa pun",
+      "sameCountry": "Keluar di negara server",
+      "sameCountryHint": "Mengecualikan proksi yang server dan titik keluarnya berada di negara berbeda, dan sebagian proksi di belakang CDN",
       "keepAnswering": "Pertahankan yang merespons",
       "keepingAnswering": "Hanya yang merespons berjalan",
       "answering": "Merespons",
@@ -1286,6 +1294,9 @@
       "wake": "Jalankan semua untuk dites",
       "offline": "Sambungkan untuk melihat ping dan mengetesnya.",
       "offlineTitle": "Tidak tersambung",
+      "otherProfileTitle": "Bukan profil aktif",
+      "otherProfile": "Profil lain sedang aktif. Beralihlah ke profil ini dan sambungkan untuk melihat ping.",
+      "switchProfile": "Beralih",
       "shown": "$n ditampilkan",
       "noMatch": "Tidak ada proksi yang cocok",
       "chosenHint": "Ketuk proksi di atas untuk memilihnya",

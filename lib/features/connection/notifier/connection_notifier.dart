@@ -11,6 +11,7 @@ import 'package:hiddify/features/connection/data/connection_repository.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/model/startup_connection.dart';
+import 'package:hiddify/features/connection/notifier/local_port_offer.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_path_resolver.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
@@ -319,14 +320,22 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       await _connect();
       return;
     }
-    if (!(state.value?.isRunning ?? false)) return;
+    if (!(state.value?.isRunning ?? false)) {
+      _restartWished = false;
+      return;
+    }
     final restarts = _restartWished;
     _restartWished = false;
+    final portOffer = ref.read(localPortOfferProvider);
     final failure = await _singleStart.run(
       () => _reconnect(profile, epoch, wish, restart: restarts),
       onIgnored: null,
     );
     if (failure == null) return;
+    if (failure is LocalPortUnavailable) {
+      await _offerPort(failure, epoch, portOffer);
+      return;
+    }
     await ref
         .read(dialogNotifierProvider.notifier)
         .showCustomAlertFromErr(failure.present(ref.read(translationsProvider).requireValue));
@@ -419,6 +428,20 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     return failure;
   }
 
+  /// Offers another port in place of the one that failed the connect or reconnect of [epoch], and
+  /// connects again when the user takes it. False when the port stays.
+  Future<bool> _offerPort(LocalPortUnavailable failure, int epoch, LocalPortOffer offer) async {
+    final port = await offer.ask(failure);
+    if (port == null) return false;
+    // while a connect runs, another one is ignored. The connect that failed does not wait for this
+    await _singleStart.ended;
+    await offer.move(failure.port, port);
+    // not after a disconnect made behind the dialog; and a connection that is up follows the changed
+    // setting by itself
+    if (epoch == _connectEpoch && state.value is Disconnected) await _connect();
+    return true;
+  }
+
   Future<ConnectionFailure?> _connectThrottled(
     int epoch, {
     required bool reportFailure,
@@ -431,12 +454,14 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     }
     if (epoch != _connectEpoch) return null;
     _failedForWish = false;
+    _restartWished = false;
     final wish = _wishes;
     // Read before connecting: a failed start sends the core restart signal, which marks this
     // notifier out of date until the next frame, and debug builds refuse any ref call until then.
     final dialogs = ref.read(dialogNotifierProvider.notifier);
     final t = ref.read(translationsProvider).requireValue;
     final startedByUser = ref.read(Preferences.startedByUser.notifier);
+    final portOffer = ref.read(localPortOfferProvider);
     final window = showWindowOnFailure ? ref.read(windowNotifierProvider.notifier) : null;
     final paths = ref.read(profilePathResolverProvider);
     final profiles = ref.read(profileRepositoryProvider.future);
@@ -473,7 +498,12 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       if (window != null) {
         await window.show().catchError((Object e) => loggy.warning("could not show the window", e));
       }
-      await dialogs.showCustomAlertFromErr(err.present(t));
+      if (err is LocalPortUnavailable) {
+        // connects again with the other port, so the user's intent to connect stays
+        if (await _offerPort(err, epoch, portOffer)) return;
+      } else {
+        await dialogs.showCustomAlertFromErr(err.present(t));
+      }
       loggy.warning(err);
       if (err.toString().contains("panic")) {
         await Sentry.captureException(Exception(err.toString()));
@@ -508,6 +538,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     // Free a stuck connect lock so the next tap can start again.
     _connectEpoch++;
     _singleStart.reset();
+    // the next connect starts the core anew
+    _restartWished = false;
     // The core often goes Started → Stopped with no Stopping in between, and the
     // button would hold green "connected" until then. Mirror connect: show
     // disconnecting from the tap.

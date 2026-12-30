@@ -21,7 +21,7 @@ AnodE is built on the work of the open-source community. Thank you to:
 
 | Project | Author | What AnodE uses | Licence |
 |---|---|---|---|
-| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.2.b3` with a redesigned Shadowrocket UI and router/TV companions. | GPL-3.0 (with Hiddify terms) |
+| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.2.b6+` (`main` `5f18f436`) with a redesigned Shadowrocket UI, Serverless & Panel Rescue workflows, and router/TV companions. | GPL-3.0 (with Hiddify terms) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
 | [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
@@ -163,8 +163,9 @@ Every release updates both this file and [README.fa.md](README.fa.md); CI automa
 
 ### v6.2.3 (2026-12-30)
 
-Added lightweight, zero-bloat **Serverless & Panel Rescue** workflows directly inside AnodE — powered 100% by `hiddify-core`'s compiled Go engine (no extra binaries, no second proxy core, zero idle RAM).
+Synced to upstream **Hiddify `v6.2.2.b6` + `main`** (`5f18f436`, Flutter `3.50.3`) with the matching latest **`hiddify-core`**, and added lightweight, zero-bloat **Serverless & Panel Rescue** workflows powered 100% by `hiddify-core`'s compiled Go engine (no extra binaries, no second proxy core, zero idle RAM).
 
+**AnodE Serverless & Panel Rescue additions:**
 - **Two-way Serverless & Panel Rescue sheet (`RocketServerlessSheet`, accessible from both Home toolbar ⚡ and Config tab):**
   - **1 · Reach Blocked AnodE Panel & Inbounds via Serverless → Free Internet:**
     - **Wrap Active Profile via Serverless:** takes your active AnodE Panel sing-box subscription, applies native Go TLS fragmentation (`tls.fragment` + dialer `tls_fragment` 10–30B / 2–8ms) to every proxy inbound, supports an optional **clean CDN Edge IP** (e.g. `188.114.99.0`) for zero-MITM fronting of Cloudflare-fronted WS/XHTTP/HTTPUpgrade/gRPC domains (preserving original SNI & `Host`), and appends a `Serverless · Direct Internet` fallback node into the same profile.
@@ -173,6 +174,12 @@ Added lightweight, zero-bloat **Serverless & Panel Rescue** workflows directly i
   - **2 · Direct Serverless → Free Internet (No VPS Needed):**
     - One-tap creation of lightweight native sing-box Serverless profiles (**Fragment A · Fast**, **Fragment B · Record**, **Disorder · Aggressive**) with clean Cloudflare DoH bootstrap (`188.114.99.0`), QUIC rejection, and Iran direct routing.
 - **Enhanced Shadowrocket server badges (`rocket_server_parser.dart` + unit tests):** displays Serverless Direct outbounds cleanly in the Home list (`SERVERLESS / FRAG`, `SERVERLESS / RECORD`, `SERVERLESS / DIRECT`) and adds `· FRAG` badges on Serverless-relayed Panel inbounds (`VLESS / WS · FRAG`, etc.).
+
+**Key upstream Hiddify `v6.2.2.b4` – `v6.2.2.b6` & `main` highlights (51 commits since `v6.2.2.b3`):**
+- **DNS tunnels & stability:** fixed opening sites through **Soar** and other DNS tunnels, auto-reconnecting cleanly after internet outages without freezing, keeping start/stop instant even with thousands of proxies, and accepting `subscription-userinfo` headers without total or expiry.
+- **iOS reliability & battery:** fixed QUIC uploads filling iOS Packet Tunnel memory, stopped idle WARP / nearly-full VPN battery drain, fixed iOS On-Demand starting the core from the last request and preserving On-Demand across cleanup.
+- **Proxies, chains & profiles:** per-hop proxy filters for Unblocker and Extra Security, choosing a specific profile for a profile's own chain, remembering working proxies across profiles with automatic speed-check badges, web-page SSO sign-in for VPN servers, multi-link paste/import, and offering to delete dead subscriptions.
+- **Desktop, Android & UI:** Android immediate stop persistence and 4×2 home-widget buttons, Linux Wayland OpenGL ES fix, in-app `.deb` update installer, clean quit without crashing on Linux/Windows, offering an alternate local proxy port on conflict, exit time-zone hint in Leak Test, and keeping dialogs open on screen rotation.
 
 ### v6.2.2 (2026-12-29)
 

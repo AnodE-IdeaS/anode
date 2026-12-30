@@ -111,8 +111,8 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "            ),\n            if (showProfilesAction)\n              StatefulShellBranch(\n                routes: <GoRoute>[\n",
-  "new": "            ),\n            StatefulShellBranch(\n                routes: <GoRoute>[\n"
+  "old": "            ),\n            if (showProfilesAction)\n              StatefulShellBranch(\n                navigatorKey: _branchKeys['profiles'],\n                routes: <GoRoute>[\n",
+  "new": "            ),\n            StatefulShellBranch(\n                navigatorKey: _branchKeys['profiles'],\n                routes: <GoRoute>[\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -121,8 +121,8 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "            if (!isMobileBreakpoint)\n              StatefulShellBranch(\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'connections',\n                    path: '/connections',\n                    builder: (_, _) =>\n                        FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),\n                  ),\n                ],\n              ),\n            StatefulShellBranch(\n",
-  "new": "            StatefulShellBranch(\n              routes: <GoRoute>[\n                GoRoute(\n                  name: 'data',\n                  path: '/data',\n                  builder: (_, _) => FocusScope(node: branchesScope['data'], child: const RocketDataPage()),\n                ),\n              ],\n            ),\n            StatefulShellBranch(\n"
+  "old": "            if (!isMobileBreakpoint)\n              StatefulShellBranch(\n                navigatorKey: _branchKeys['connections'],\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'connections',\n                    path: '/connections',\n                    builder: (_, _) =>\n                        FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),\n                  ),\n                ],\n              ),\n            StatefulShellBranch(\n",
+  "new": "            StatefulShellBranch(\n              navigatorKey: _branchKeys['data'],\n              routes: <GoRoute>[\n                GoRoute(\n                  name: 'data',\n                  path: '/data',\n                  builder: (_, _) => FocusScope(node: branchesScope['data'], child: const RocketDataPage()),\n                ),\n              ],\n            ),\n            StatefulShellBranch(\n"
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
@@ -131,8 +131,8 @@
  },
  {
   "file": "lib/core/router/go_router/routing_config_notifier.dart",
-  "old": "            ),\n            if (!isMobileBreakpoint) ...[\n              StatefulShellBranch(\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'logs',\n                    path: '/logs',\n                    builder: (_, _) => FocusScope(node: branchesScope['logs'], child: const LogsPage()),\n                  ),\n                ],\n              ),\n              StatefulShellBranch(\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'about',\n                    path: '/about',\n                    builder: (_, _) => FocusScope(node: branchesScope['about'], child: const AboutPage()),\n                  ),\n                ],\n              ),\n            ],\n          ],\n",
-  "new": "            ),\n          ],\n"
+  "old": "            ),\n            if (!isMobileBreakpoint) ...[\n              StatefulShellBranch(\n                navigatorKey: _branchKeys['logs'],\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'logs',\n                    path: '/logs',\n                    builder: (_, _) => FocusScope(node: branchesScope['logs'], child: const LogsPage()),\n                  ),\n                ],\n              ),\n              StatefulShellBranch(\n                navigatorKey: _branchKeys['about'],\n                routes: <GoRoute>[\n                  GoRoute(\n                    name: 'about',\n                    path: '/about',\n                    builder: (_, _) => FocusScope(node: branchesScope['about'], child: const AboutPage()),\n                  ),\n                ],\n              ),\n            ],\n          ],\n        ),\n        if (isMobileBreakpoint) ...[\n          _movedTo(from: '/profiles', to: '/home'),\n          _movedTo(from: '/profiles/profile-details/:id', to: '/home/profile-details/:id'),\n          _movedTo(from: '/connections', to: '/home/connections'),\n          _movedTo(from: '/logs', to: '/settings/logs'),\n          _movedTo(from: '/about', to: '/settings/about'),\n        ] else ...[\n          _movedTo(from: '/home/connections', to: '/connections'),\n          _movedTo(from: '/settings/logs', to: '/logs'),\n          _movedTo(from: '/settings/about', to: '/about'),\n          if (showProfilesAction)\n            _movedTo(from: '/home/profile-details/:id', to: '/profiles/profile-details/:id')\n          else ...[\n            _movedTo(from: '/home/profile-details/:id', to: '/home'),\n            _movedTo(from: '/profiles', to: '/home'),\n            _movedTo(from: '/profiles/profile-details/:id', to: '/home'),\n          ],\n        ],\n",
+  "new": "            ),\n          ],\n        ),\n"
  },
  {
   "file": "lib/features/app/widget/app.dart",
@@ -231,8 +231,8 @@
  },
  {
   "file": "windows/runner/main.cpp",
-  "old": "  if (wcsstr(command_line, L\"--autostart\") != nullptr &&\n      ::FindWindow(L\"FLUTTER_RUNNER_WIN32_WINDOW\", L\"Hiddify\") != nullptr)\n  {\n",
-  "new": "  if (wcsstr(command_line, L\"--autostart\") != nullptr &&\n      ::FindWindow(L\"FLUTTER_RUNNER_WIN32_WINDOW\", L\"AnodE\") != nullptr)\n  {\n"
+  "old": "  const bool autostart = wcsstr(command_line, L\"--autostart\") != nullptr;\n  if (autostart && ::FindWindow(L\"FLUTTER_RUNNER_WIN32_WINDOW\", L\"Hiddify\") != nullptr)\n  {\n",
+  "new": "  const bool autostart = wcsstr(command_line, L\"--autostart\") != nullptr;\n  if (autostart && ::FindWindow(L\"FLUTTER_RUNNER_WIN32_WINDOW\", L\"AnodE\") != nullptr)\n  {\n"
  },
  {
   "file": "windows/runner/main.cpp",
@@ -241,8 +241,13 @@
  },
  {
   "file": "windows/runner/main.cpp",
-  "old": "\n  HANDLE hMutexInstance = CreateMutex(NULL, TRUE, L\"HiddifyMutex\");\n  HWND handle = FindWindowA(NULL, \"Hiddify\");\n\n",
-  "new": "\n  HANDLE hMutexInstance = CreateMutex(NULL, TRUE, L\"AnodEMutex\");\n  HWND handle = FindWindowA(NULL, \"AnodE\");\n\n"
+  "old": "  HANDLE hMutexInstance = CreateMutex(NULL, TRUE, L\"HiddifyMutex\");\n  // read at once: any call after it may set another one\n  bool other_copy = GetLastError() == ERROR_ALREADY_EXISTS;\n  HWND handle = FindWindowA(NULL, \"Hiddify\");\n",
+  "new": "  HANDLE hMutexInstance = CreateMutex(NULL, TRUE, L\"AnodEMutex\");\n  // read at once: any call after it may set another one\n  bool other_copy = GetLastError() == ERROR_ALREADY_EXISTS;\n  HWND handle = FindWindowA(NULL, \"AnodE\");\n"
+ },
+ {
+  "file": "windows/runner/main.cpp",
+  "old": "    handle = FindWindowA(NULL, \"Hiddify\");\n  }\n",
+  "new": "    handle = FindWindowA(NULL, \"AnodE\");\n  }\n"
  },
  {
   "file": "windows/runner/main.cpp",

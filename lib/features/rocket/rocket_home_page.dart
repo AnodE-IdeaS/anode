@@ -859,12 +859,7 @@ class _ServerRow extends ConsumerWidget {
     final file = ref.read(profilePathResolverProvider).file(profile.id);
     if (!file.existsSync()) return;
     final raw = await file.readAsString();
-    final extracted = singleProxyConfig(
-      server.tag,
-      host: server.host ?? '',
-      port: server.port ?? 0,
-      raw: raw,
-    );
+    final extracted = singleProxyConfig(server.tag, raw);
     if (extracted == null) return;
     await ref.read(dialogNotifierProvider.notifier).showShareProxy(
       name: server.name,

@@ -67,11 +67,16 @@ class RocketServer {
     return 'TCP';
   }
 
-  /// `VLESS / WS`, `SUDOKU / WS`, `MIERU / TCP · FRAG`, `COTTENDNS / DNS`, `SOAR / DNS`, ...
+  /// `VLESS / WS`, `SUDOKU / WS`, `MIERU / TCP · FRAG`, `SERVERLESS / FRAG`, ...
   String get detail {
+    if (type == 'direct') {
+      final mode = extras['Mode'] ?? 'FRAG';
+      return 'SERVERLESS / $mode';
+    }
     final base = '$protocolLabel / $transportLabel';
     if (type == 'mieru' && extras['TCP Fragment'] == 'On') return '$base · FRAG';
     if (type == 'vless' && extras['Security'] == 'REALITY') return '$base · REALITY';
+    if (extras['TLS Fragment'] != null) return '$base · FRAG';
     return base;
   }
 
@@ -321,9 +326,35 @@ Map<String, String> _extrasOf(Map<dynamic, dynamic> out) {
         }
         final sni = tls['server_name'] as String?;
         if (sni != null && sni.isNotEmpty) extras['SNI'] = sni;
+        final frag = tls['fragment'];
+        if (frag == true || (frag is String && frag.isNotEmpty)) {
+          extras['TLS Fragment'] = frag is String ? frag : 'segment';
+        }
+      }
+    case 'direct':
+      final frag = out['tls_fragment'];
+      if (frag is Map && frag['enabled'] == true) {
+        final size = (frag['size'] as String? ?? '').trim();
+        final method = (frag['method'] as String? ?? 'tlsHello').trim();
+        extras['Mode'] = method == 'range' ? 'RECORD' : 'FRAG';
+        extras['TLS Fragment'] = size.isNotEmpty ? size : 'On';
+      } else {
+        extras['Mode'] = 'DIRECT';
       }
   }
+  final dialFrag = out['tls_fragment'];
+  if (type != 'direct' && dialFrag is Map && dialFrag['enabled'] == true) {
+    final size = (dialFrag['size'] as String? ?? '').trim();
+    extras.putIfAbsent('TLS Fragment', () => size.isNotEmpty ? size : 'On');
+  }
   return extras;
+}
+
+bool _isServerlessDirectNode(Map<dynamic, dynamic> out, String tag, String type) {
+  if (type != 'direct' || _builtInTags.contains(tag)) return false;
+  if (tag.toLowerCase().startsWith('serverless')) return true;
+  final frag = out['tls_fragment'];
+  return frag is Map && frag['enabled'] == true;
 }
 
 /// The servers of a profile's [config], in its order; none when it can not be read.
@@ -343,7 +374,10 @@ List<RocketServer> parseRocketServers(String config) {
       if (out is! Map) continue;
       final tag = out['tag'] as String? ?? '';
       final type = (out['type'] as String? ?? '').toLowerCase();
-      if (tag.isEmpty || _notServers.contains(type) || _builtInTags.contains(tag) || tag.contains('§hide§')) continue;
+      final serverlessDirect = _isServerlessDirectNode(out, tag, type);
+      if (tag.isEmpty || (!serverlessDirect && _notServers.contains(type)) || _builtInTags.contains(tag) || tag.contains('§hide§')) {
+        continue;
+      }
       final (host, port) = _addressOf(out);
       servers.add(
         RocketServer(

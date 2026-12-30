@@ -161,6 +161,19 @@ Powered by `hiddify-core` (`v6.2.2.b3` / `sing-box`), AnodE speaks every protoco
 
 Every release updates both this file and [README.fa.md](README.fa.md); CI automatically enforces matching changelog entries and publishes them to the GitHub Release notes.
 
+### v6.2.3 (2026-12-30)
+
+Added lightweight, zero-bloat **Serverless & Panel Rescue** workflows directly inside AnodE — powered 100% by `hiddify-core`'s compiled Go engine (no extra binaries, no second proxy core, zero idle RAM).
+
+- **Two-way Serverless & Panel Rescue sheet (`RocketServerlessSheet`, accessible from both Home toolbar ⚡ and Config tab):**
+  - **1 · Reach Blocked AnodE Panel & Inbounds via Serverless → Free Internet:**
+    - **Wrap Active Profile via Serverless:** takes your active AnodE Panel sing-box subscription, applies native Go TLS fragmentation (`tls.fragment` + dialer `tls_fragment` 10–30B / 2–8ms) to every proxy inbound, supports an optional **clean CDN Edge IP** (e.g. `188.114.99.0`) for zero-MITM fronting of Cloudflare-fronted WS/XHTTP/HTTPUpgrade/gRPC domains (preserving original SNI & `Host`), and appends a `Serverless · Direct Internet` fallback node into the same profile.
+    - **1-Tap Global Anti-DPI Relay:** toggles `hiddify-core`'s native Go TLS Fragmentation (`10–30B`, `2–8ms`, mixed SNI case) and native Go **SNI Spoofing** (`fake-ttl` rootless on Android/Linux, `wrong-sequence` on Windows/macOS; added `auth.vercel.com` and `mci.ir` to quick SNI presets) across all subscriptions.
+    - **Blocked Subscription Rescue:** connect to Direct Serverless first, then refresh blocked AnodE Panel subscriptions right through the local fragmented tunnel.
+  - **2 · Direct Serverless → Free Internet (No VPS Needed):**
+    - One-tap creation of lightweight native sing-box Serverless profiles (**Fragment A · Fast**, **Fragment B · Record**, **Disorder · Aggressive**) with clean Cloudflare DoH bootstrap (`188.114.99.0`), QUIC rejection, and Iran direct routing.
+- **Enhanced Shadowrocket server badges (`rocket_server_parser.dart` + unit tests):** displays Serverless Direct outbounds cleanly in the Home list (`SERVERLESS / FRAG`, `SERVERLESS / RECORD`, `SERVERLESS / DIRECT`) and adds `· FRAG` badges on Serverless-relayed Panel inbounds (`VLESS / WS · FRAG`, etc.).
+
 ### v6.2.2 (2026-12-29)
 
 Synced to upstream **Hiddify v6.2.2.b3** (`7c147de1`, Flutter `3.50.3`) and the matching **2026-12-28 `hiddify-core`** build so every protocol stays in full sync with **AnodE Panel v1.7.2.0** (including Sudoku's bounded `recvqueue` multiplex fix), plus a complete IPC-based fix for the iOS `"background core is not started yet!"` connection error.

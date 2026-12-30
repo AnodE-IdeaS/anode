@@ -19,6 +19,7 @@ import 'package:hiddify/features/proxy/data/single_proxy_config.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
 import 'package:hiddify/features/rocket/rocket_providers.dart';
 import 'package:hiddify/features/rocket/rocket_server_parser.dart';
+import 'package:hiddify/features/rocket/rocket_serverless.dart';
 import 'package:hiddify/features/rocket/rocket_ui.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
@@ -125,6 +126,11 @@ class RocketHomePage extends HookConsumerWidget {
         onPressed: () => sheets.showAddProfile(),
       ),
       actions: [
+        IconButton(
+          tooltip: 'Serverless & Panel Rescue',
+          icon: const Icon(Icons.bolt_rounded),
+          onPressed: () => showRocketServerlessSheet(context, ref),
+        ),
         IconButton(
           tooltip: t.pages.profiles.add,
           icon: const Icon(Icons.add_rounded),

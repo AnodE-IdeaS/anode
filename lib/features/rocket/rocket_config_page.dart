@@ -7,6 +7,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
+import 'package:hiddify/features/rocket/rocket_serverless.dart';
 import 'package:hiddify/features/rocket/rocket_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +61,12 @@ class RocketConfigPage extends ConsumerWidget {
               title: 'Import…',
               subtitle: 'Link, QR code, file, clipboard, or Wi-Fi from a computer',
               onTap: () => sheets.showAddProfile(),
+            ),
+            RocketRow(
+              icon: Icons.bolt_rounded,
+              title: 'Serverless & Panel Rescue',
+              subtitle: 'Direct free internet (no VPS) or reach blocked Panel inbounds via Serverless',
+              onTap: () => showRocketServerlessSheet(context, ref),
             ),
             RocketRow(
               icon: Icons.sync_rounded,

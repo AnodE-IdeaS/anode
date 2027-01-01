@@ -285,6 +285,13 @@ class _ControlGroup extends ConsumerWidget {
           onTap: () => showRoutingSheet(context),
         ),
         RocketRow(
+          icon: Icons.bolt_rounded,
+          iconColor: Rocket.accent,
+          title: 'Serverless & Cloudflare MASQUE',
+          subtitle: 'Direct free internet, MASQUE (H3/H2), or reach proxy server via Serverless',
+          onTap: () => showRocketServerlessSheet(context, ref),
+        ),
+        RocketRow(
           icon: Icons.speed_rounded,
           title: 'Connectivity Test',
           subtitle: on ? 'Through the connection, every server' : 'TCP connect time to every server',
@@ -437,6 +444,13 @@ class _EmptyHint extends ConsumerWidget {
           icon: Icons.add_circle_outline_rounded,
           title: 'Add a subscription',
           onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
+        ),
+        RocketRow(
+          icon: Icons.bolt_rounded,
+          iconColor: Rocket.accent,
+          title: 'Connect via Serverless or Cloudflare MASQUE',
+          subtitle: 'No server needed — direct free internet or unblock your Panel',
+          onTap: () => showRocketServerlessSheet(context, ref),
         ),
       ],
     );
@@ -878,7 +892,7 @@ class _ServerRow extends ConsumerWidget {
             radius: 12,
             backgroundColor: Rocket.accent.withValues(alpha: .15),
             child: Text(
-              server.protocolLabel.substring(0, 1),
+              server.protocolLabel.isEmpty ? '?' : server.protocolLabel.substring(0, 1),
               style: const TextStyle(fontSize: 12, color: Rocket.accent, fontWeight: FontWeight.w700),
             ),
           );

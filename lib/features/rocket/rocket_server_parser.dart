@@ -67,15 +67,20 @@ class RocketServer {
     return 'TCP';
   }
 
-  /// `VLESS / WS`, `SUDOKU / WS`, `MIERU / TCP · FRAG`, `SERVERLESS / FRAG`, ...
+  /// `VLESS / WS`, `SUDOKU / WS`, `MIERU / TCP · FRAG`, `PAQET / KCP`, `MASQUE / H3`, `SSH / UoT`, ...
   String get detail {
     if (type == 'direct') {
       final mode = extras['Mode'] ?? 'FRAG';
       return 'SERVERLESS / $mode';
     }
+    if (type == 'socks' && tag.toLowerCase().contains('paqet')) {
+      return 'PAQET / KCP';
+    }
     final base = '$protocolLabel / $transportLabel';
     if (type == 'mieru' && extras['TCP Fragment'] == 'On') return '$base · FRAG';
     if (type == 'vless' && extras['Security'] == 'REALITY') return '$base · REALITY';
+    if (type == 'hysteria2' && extras['Obfs'] == 'WebRTC') return '$base · WEBRTC';
+    if (type == 'ssh' && extras['UoT'] == 'On') return '$base · UoT';
     if (extras['TLS Fragment'] != null) return '$base · FRAG';
     return base;
   }
@@ -253,9 +258,18 @@ String? _transportOf(Map<dynamic, dynamic> out) {
     case 'ikev2-client':
       final t = (out['transport'] as String? ?? '').trim().toLowerCase();
       return t.isEmpty ? 'udp' : t;
-    case 'masque-client':
+    case 'masque-client' || 'masque':
+      final v = _int(out['version']);
+      if (v == 2) return 'h2';
+      if (v == 3) return 'h3';
       final p = (out['protocol'] as String? ?? '').trim().toLowerCase();
       return p.isEmpty ? 'quic' : p;
+    case 'warp':
+      final mode = (out['mode'] as String? ?? '').trim().toLowerCase();
+      if (mode == 'masque' || out['masque'] is Map) return 'masque';
+      if (mode == 'auto') return 'auto';
+      if (mode == 'awg' || out['awg'] is Map) return 'awg';
+      return 'udp';
   }
   return null;
 }
@@ -330,6 +344,25 @@ Map<String, String> _extrasOf(Map<dynamic, dynamic> out) {
         if (frag == true || (frag is String && frag.isNotEmpty)) {
           extras['TLS Fragment'] = frag is String ? frag : 'segment';
         }
+      }
+    case 'hysteria2':
+      final obfs = out['obfs'];
+      if (obfs is Map) {
+        final obfsType = (obfs['type'] as String? ?? '').trim().toLowerCase();
+        if (obfsType == 'webrtc') {
+          extras['Obfs'] = 'WebRTC';
+        } else if (obfsType.isNotEmpty) {
+          extras['Obfs'] = obfsType;
+        }
+      }
+    case 'ssh':
+      final uot = out['udp_over_tcp'];
+      if (uot == true || (uot is Map && uot['enabled'] == true)) {
+        extras['UoT'] = 'On';
+      }
+    case 'socks':
+      if ((out['tag'] as String? ?? '').toLowerCase().contains('paqet')) {
+        extras['Tunnel'] = 'Paqet Raw-TCP KCP';
       }
     case 'direct':
       final frag = out['tls_fragment'];

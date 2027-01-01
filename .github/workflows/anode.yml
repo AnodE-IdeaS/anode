@@ -31,10 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Keep CHANNEL=prod (lib/main_prod.dart) while pulling the 2026-12-28 hiddify-core draft
-  # libraries required by v6.2.2.b3 (SetConnectionListener, updated gRPC protos, Sudoku recvqueue).
+  # Pull the immutable stable hiddify-core release matching dependencies.properties (v6.4.0).
   CHANNEL: prod
-  CORE_URL: https://github.com/hiddify/hiddify-core/releases/download/draft
   FLUTTER_VERSION: 3.50.3
 
 jobs:

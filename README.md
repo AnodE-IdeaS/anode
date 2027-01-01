@@ -21,7 +21,7 @@ AnodE is built on the work of the open-source community. Thank you to:
 
 | Project | Author | What AnodE uses | Licence |
 |---|---|---|---|
-| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.2.2.b6+` (`main` `5f18f436`) with a redesigned Shadowrocket UI, Serverless & Panel Rescue workflows, and router/TV companions. | GPL-3.0 (with Hiddify terms) |
+| [Hiddify](https://github.com/hiddify/hiddify-app) and [hiddify-core](https://github.com/hiddify/hiddify-core) | **Hiddify** | The proxy engine, platform VPN/TUN services, routing, DNS, widgets, and app foundation. AnodE is Hiddify `6.4.0` (`main` `d2aa7ad7`) with a redesigned Shadowrocket UI, prominent Cloudflare MASQUE / Serverless Rescue, Windows startup fix, and router/TV companions. | GPL-3.0 (with Hiddify terms) |
 | [sing-box](https://github.com/SagerNet/sing-box) | SagerNet | The underlying universal proxy core inside `hiddify-core` | GPL-3.0 |
 | [AnodE Panel](https://github.com/AnodE-IdeaS/anode-panel) | AnodE IdeaS | Companion server panel *(formerly F-UI)*; AnodE streamlines parsing, badges, and ping handling for every protocol shipped in AnodE Panel (**Sudoku**, **Mieru**, **TrustTunnel**, **CottenDNS**, **Soar**) | GPL-3.0 |
 | [mieru](https://github.com/enfein/mieru), [sing-trusttunnel](https://github.com/hiddify/sing-trusttunnel), [CottenDNS](https://github.com/WhiteDNS/CottenDNS), [Soar](https://github.com/getlantern/soar) | enfein, xchacha20-poly1305 / Hiddify, WhiteDNS, Lantern | Modern anti-censorship protocols supported end-to-end between F-UI and AnodE | GPL-3.0 / MIT / Apache-2.0 |
@@ -160,6 +160,29 @@ Powered by `hiddify-core` (`v6.2.2.b3` / `sing-box`), AnodE speaks every protoco
 ## Changelog
 
 Every release updates both this file and [README.fa.md](README.fa.md); CI automatically enforces matching changelog entries and publishes them to the GitHub Release notes.
+
+### v6.4.0 (2027-01-01)
+
+Synced to stable **Hiddify `v6.4.0`** (`main` `d2aa7ad7`, permanent **`hiddify-core v6.4.0`** release), fixed the Windows auto-start bug when the option is turned off, added **1-tap Cloudflare MASQUE (Aether HTTP/3 + HTTP/2)** and prominent Home-screen **Serverless Direct / Panel-via-Serverless** controls, and completed a full stability audit.
+
+**AnodE fixes & features:**
+- **Fixed Windows auto-start bug (launching on boot even when turned off):**
+  - Root cause: Inno Setup previously installed a Startup-folder shortcut (`{userstartup}\AnodE.lnk`), while the in-app **Start at login** toggle only cleared `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` — leaving the `.lnk` shortcut behind so Windows kept booting AnodE.
+  - `AutoStartNotifier` now inspects and removes **both** `HKCU\...\Run` (quoted and legacy unquoted keys) and `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\AnodE.lnk`; the Windows installer now writes `HKCU\...\Run` directly and cleans up any legacy Startup-folder shortcut on upgrade; MSIX `enable_at_startup` is set to `false`.
+- **Prominent Home-screen Serverless & Cloudflare MASQUE entry (1-tap connect):**
+  - Added a dedicated **Serverless & Cloudflare MASQUE** row right inside the top Home Control Card (and in the empty-state prompt & Config tab) — impossible to miss.
+  - **1 · Cloudflare MASQUE / Aether (No VPS, faster & more resilient than WireGuard WARP):** 1-tap connect presets powered by `hiddify-core v6.4.0`'s native Go `aether://` engine (**MASQUE HTTP/3 Auto-Scan**, **MASQUE HTTP/2 + TLS Fragment** for UDP-blocked networks, **MASQUE + WireGuard 2-Hop**, and **MASQUE + MASQUE 2-Hop**), with zero Rust/quiche bloat.
+  - **2 · Reach Blocked Panel / Proxy Server via Serverless → Free Internet:** 1-tap wrap & connect your active AnodE Panel profile with native Go TLS fragmentation (+ optional clean Cloudflare Edge IP `188.114.99.0` + Direct Serverless fallback), plus 1-tap Global SNI-only TLS Fragment & SNI Spoofing (now also rootless on **iOS** via `embed`, Android/Linux via `fake-ttl`, and Desktop via `wrong-sequence`).
+  - **3 · Direct Serverless → Free Internet (No VPS):** 1-tap activate & connect for **Fragment A**, **Fragment B**, and **TCP Disorder**.
+- **AnodE Panel `v1.7.3.0` protocol badges & code audit fixes (`rocket_server_parser.dart`, `rocket_serverless.dart`, `rocket_home_page.dart`):**
+  - Added dedicated badges & metadata for **Paqet (`PAQET / KCP`)**, **Proxy-Only SSH (`SSH / TCP`, `SSH / TCP · UoT`)**, **Cloudflare MASQUE (`WARP / MASQUE`, `MASQUE / H2`, `MASQUE / H3`)**, and **Hysteria2 WebRTC obfs (`HYSTERIA2 / QUIC · WEBRTC`)**.
+  - Fixed potential post-dispose `ref.read` in `RocketServerlessSheet` when auto-connecting after sheet pop, guarded empty `protocolLabel` avatar rendering in `RocketHomePage`, and pinned CI to immutable **`hiddify-core v6.4.0`**.
+
+**Key upstream Hiddify `v6.3.0` – `v6.4.0` highlights:**
+- **GFW-knocker Xray-core anti-filter work ported to `sing-box`:** `ghost`, `tcp-reset`, `fakehost2`, `sniSpoof`, `tcpReset` finalmasks, **Xray-core `26.12.31`**, **Hysteria2 `obfs: webrtc`**, and **`tsudoku` mask**.
+- **SNI Spoofing on iOS & faster TLS fragmentation:** rootless `embed` SNI spoofing on iOS, cutting the ClientHello only up to the SNI (`sni` mode) with a delay limit.
+- **Cloudflare WARP / MASQUE upgrades:** Cloudflare data-center (colo) selector for WARP/MASQUE scans, HTTP/2 fallback & handshake retry, and full Aether wizard.
+- **Routing, proxies & platforms:** per-rule custom DNS server, strict proxy filters (by TLS & server port, drop duplicate proxies, limit working proxies), field-by-field proxy error details, Soar Telegram & site fixes on filtered networks, Android device-fit core memory limit, Windows pinned taskbar status colors, LinkedIn service check, and FilterNet `v3.0.2` / VayDNS `v0.4.0`.
 
 ### v6.2.3 (2026-12-30)
 

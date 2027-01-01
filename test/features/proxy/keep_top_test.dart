@@ -174,6 +174,16 @@ void main() {
     expect(sub.containsKey('keep-top-protocols') || sub.containsKey('keep-top-transports'), isFalse);
   });
 
+  test("the core gets the most working proxies the user chose, never a subscription's", () {
+    const chosen = UserOverride(keepTop: keepTopAnswering, keepTopMax: 8);
+    final override = _override(userOverride: chosen);
+    expect((override['keep-top'], override['keep-top-max']), (keepTopAnswering, 8));
+    expect(UserOverride.fromStr(chosen.toStr())!.keepTopMax, 8);
+    expect(ProfileParser.hopFilter(populatedHeaders: null, hopFilter: chosen)['keep-top-max'], 8);
+    expect(_override(userOverride: const UserOverride(keepTop: 5)).containsKey('keep-top-max'), isFalse);
+    expect(_override(headers: {'keep-top-max': '8'}).containsKey('keep-top-max'), isFalse);
+  });
+
   test("the core gets the ping limit and the security the user chose, never a subscription's", () {
     final override = _override(userOverride: const UserOverride(keepTopMaxPing: 300, keepTopSecurity: ['reality']));
     expect(override['keep-top-max-ping'], 300);
@@ -240,7 +250,7 @@ void main() {
     expect(kindsOf(proxies).transports.first, ('tcp', 2));
     expect(transportName('grpc'), 'gRPC');
     expect(
-      kindsOf([(tag: 'x', type: 'invalid', transport: null, security: null), ...proxies]).protocols.map((e) => e.$1),
+      kindsOf([(tag: 'x', type: 'invalid', transport: null, security: null, port: null), ...proxies]).protocols.map((e) => e.$1),
       isNot(contains('invalid')),
       reason: 'a config the core could not read is no protocol to choose',
     );
@@ -255,13 +265,13 @@ void main() {
   });
 
   test('the filter counts each kind beside what is ticked in the other sections', () {
-    ProfileProxy proxy(String type, [String? transport, String? security]) =>
-        (tag: '$type$transport$security', type: type, transport: transport, security: security);
+    ProfileProxy proxy(String type, [String? transport, String? security, int? port]) =>
+        (tag: '$type$transport$security', type: type, transport: transport, security: security, port: port);
     final proxies = [
-      proxy('vless', 'grpc', 'reality'),
-      proxy('vless', 'grpc', 'tls'),
-      proxy('vless', 'tcp', 'reality'),
-      proxy('vmess', 'tcp', 'none'),
+      proxy('vless', 'grpc', 'reality', 443),
+      proxy('vless', 'grpc', 'tls', 8443),
+      proxy('vless', 'tcp', 'reality', 443),
+      proxy('vmess', 'tcp', 'none', 443),
       proxy('vmess', 'ws', 'none'),
       proxy('shadowsocks'),
     ];
@@ -269,24 +279,40 @@ void main() {
       Set<String> protocols = const {},
       bool only = true,
       Set<String> transports = const {},
-      bool reality = false,
-    }) => countKinds(proxies, protocols: protocols, only: only, transports: transports, reality: reality);
+      Set<String> securities = const {},
+      Set<int> ports = const {},
+    }) => countKinds(
+      proxies,
+      protocols: protocols,
+      only: only,
+      transports: transports,
+      securities: securities,
+      ports: ports,
+    );
 
     final none = count();
     expect(none.kept, 6);
     expect(none.protocols, {'vless': 3, 'vmess': 2, 'shadowsocks': 1});
     expect(none.transports, {'grpc': 2, 'tcp': 2, 'ws': 1});
-    expect(none.reality, 2);
+    expect(none.securities, {'reality': 2, 'tls': 1, 'none': 2});
+    expect(none.ports, {443: 3, 8443: 1});
 
     // the report: with gRPC ticked, VMess brings nothing, and Shadowsocks its own
     final grpc = count(protocols: {'vless'}, transports: {'grpc'});
     expect(grpc.kept, 2);
     expect(grpc.protocols, {'vless': 2, 'shadowsocks': 1});
     expect(grpc.transports, {'grpc': 2, 'tcp': 1});
-    expect(grpc.reality, 1);
+    expect(grpc.securities, {'reality': 1, 'tls': 1});
+    expect(grpc.ports, {443: 1, 8443: 1});
+    final on443 = count(ports: {443});
+    expect(on443.kept, 3, reason: 'one with no port of its own is on none');
+    expect(on443.ports, {443: 3, 8443: 1});
+    expect(on443.securities, {'reality': 2, 'none': 1});
+    expect(count(ports: {443}, securities: {'tls'}).kept, 6, reason: 'none left: they all run');
+    expect(count(ports: {443}, protocols: {'vless', 'shadowsocks'}).kept, 3);
     expect(count(protocols: {'vless', 'vmess'}, transports: {'grpc'}).kept, 2);
     expect(count(protocols: {'vless', 'shadowsocks'}, transports: {'grpc'}).kept, 3);
-    expect(count(protocols: {'vless', 'shadowsocks'}, reality: true).kept, 3);
+    expect(count(protocols: {'vless', 'shadowsocks'}, securities: {'reality'}).kept, 3);
 
     expect(count(protocols: {'vless'}, only: false).kept, 3);
     expect(count(protocols: {'vless'}, only: false).transports, {'tcp': 1, 'ws': 1});
@@ -309,6 +335,36 @@ void main() {
     expect(countOfKinds(proxies, const [], const [], const ['reality']), 1);
     expect(countOfKinds(proxies, const ['vless'], const [], const ['reality', 'none']), 1);
     expect(countOfKinds(proxies, const ['trojan'], const [], const ['reality']), 4, reason: 'none of them: all run');
+  });
+
+  test('a proxy has the port the core tells it by', () {
+    const config = """
+{"outbounds":[
+      {"type":"vless","tag":"a","server_port":443},
+      {"type":"hysteria2","tag":"hy2","server_port":443},
+      {"type":"hysteria2","tag":"hop","server_port":443,"server_ports":["2000:3000"]},
+      {"type":"vless","tag":"encrypted","server_port":"enc:x"}
+    ],"endpoints":[
+      {"type":"warp","tag":"warp"},
+      {"type":"wireguard","tag":"wg","peers":[{"address":"a","port":51820}]},
+      {"type":"wireguard","tag":"peers","peers":[{"port":1},{"port":2}]}
+    ]}""";
+    final proxies = profileProxies(config);
+    expect(
+      {for (final p in proxies) p.tag: p.port},
+      {'a': 443, 'hy2': 443, 'hop': null, 'encrypted': null, 'warp': null, 'wg': 51820, 'peers': null},
+    );
+    expect(kindsOf(proxies).ports, [(443, 2), (51820, 1)]);
+    expect(countOfKinds(proxies, const [], const [], const [], const [443]), 2);
+    expect(countOfKinds(proxies, const ['warp'], const [], const [], const [443]), 1);
+  });
+
+  test("the core gets the ports the user chose, also for a hop, never a subscription's", () {
+    const chosen = UserOverride(keepTopPorts: [443, 8443]);
+    expect(_override(userOverride: chosen)['keep-top-ports'], [443, 8443]);
+    expect(UserOverride.fromStr(chosen.toStr())!.keepTopPorts, [443, 8443]);
+    expect(ProfileParser.hopFilter(populatedHeaders: null, hopFilter: chosen)['keep-top-ports'], [443, 8443]);
+    expect(_override(headers: {'keep-top-ports': '443'}).containsKey('keep-top-ports'), isFalse);
   });
 
   test('a ping limit is keep top leaving proxies at rest, even with all of them to run', () {
@@ -405,10 +461,10 @@ void main() {
           ),
           profileProxyListProvider('id').overrideWith(
             (ref) => Future.value([
-              (tag: 'a', type: 'vless', transport: 'xhttp', security: null),
-              (tag: 'b', type: 'vless', transport: 'xhttp', security: null),
-              (tag: 'c', type: 'vless', transport: 'tcp', security: null),
-              (tag: 'd', type: 'hysteria2', transport: null, security: null),
+              (tag: 'a', type: 'vless', transport: 'xhttp', security: null, port: null),
+              (tag: 'b', type: 'vless', transport: 'xhttp', security: null, port: null),
+              (tag: 'c', type: 'vless', transport: 'tcp', security: null, port: null),
+              (tag: 'd', type: 'hysteria2', transport: null, security: null, port: null),
             ]),
           ),
           proxiesOverviewNotifierProvider.overrideWith(_Proxies.new),
@@ -438,7 +494,7 @@ void main() {
         activeProfileProvider.overrideWith(() => _Profile(_profile(keepTop: 1))),
         profileProxyListProvider('id').overrideWith(
           (ref) => Future.value([
-            for (final tag in ['a', 'b', 'c']) (tag: tag, type: 'socks', transport: null, security: null),
+            for (final tag in ['a', 'b', 'c']) (tag: tag, type: 'socks', transport: null, security: null, port: null),
           ]),
         ),
         proxiesOverviewNotifierProvider.overrideWith(() => proxies),
@@ -496,12 +552,12 @@ class _ListFilter extends ProxiesFilterNotifier {
 }
 
 const _dialogProxies = [
-  (tag: '🇩🇪 a', type: 'vless', transport: 'tcp', security: 'reality'),
-  (tag: '🇩🇪 b', type: 'vless', transport: 'ws', security: 'tls'),
-  (tag: '🇳🇱 c', type: 'trojan', transport: 'tcp', security: 'tls'),
-  (tag: 'd', type: 'trojan', transport: 'tcp', security: 'tls'),
-  (tag: 'e', type: 'trojan', transport: 'tcp', security: 'tls'),
-  (tag: 'f', type: 'trojan', transport: 'tcp', security: 'tls'),
+  (tag: '🇩🇪 a', type: 'vless', transport: 'tcp', security: 'reality', port: 443),
+  (tag: '🇩🇪 b', type: 'vless', transport: 'ws', security: 'tls', port: 8443),
+  (tag: '🇳🇱 c', type: 'trojan', transport: 'tcp', security: 'tls', port: null),
+  (tag: 'd', type: 'trojan', transport: 'tcp', security: 'tls', port: null),
+  (tag: 'e', type: 'trojan', transport: 'tcp', security: 'tls', port: null),
+  (tag: 'f', type: 'trojan', transport: 'tcp', security: 'tls', port: null),
 ];
 
 void filterDialogTests() {
@@ -598,6 +654,17 @@ void filterDialogTests() {
     });
   });
 
+  testWidgets('TLS and the ports have sections of their own, and Clear empties them', (tester) async {
+    final result = await answer(tester, null, () async {
+      for (final chip in ['TLS', '8443', '443']) {
+        await tap(tester, chip);
+      }
+    });
+    expect(result, const UserOverride(keepTopSecurity: ['tls'], keepTopPorts: [443, 8443]));
+    expect(keepTopSummary(AppLocale.en.buildSync(), _profile(userOverride: result)), contains('TLS · Port \u2066443, 8443\u2069'));
+    expect(await answer(tester, result, () => tap(tester, 'Clear')), const UserOverride());
+  });
+
   testWidgets("what was not touched stays: the subscription's count is not made the user's", (tester) async {
     const start = UserOverride(keepProtocols: ['VLESS'], dropCountries: ['US'], dropNames: ['test']);
     expect(await answer(tester, start, () async {}, header: '3'), start);
@@ -656,6 +723,47 @@ void filterDialogTests() {
     });
     expect(result?.keepNames, ['berlin', '[vip']);
     expect((result?.keepTopQuick, result?.keepTopFirstFound), (false, true));
+  });
+
+  testWidgets('"Working" goes with a number, or alone, in one row', (tester) async {
+    KeepTopCountBubble? chosen() => tester
+        .widgetList<KeepTopCountBubble>(find.byType(KeepTopCountBubble))
+        .where((bubble) => bubble.chosen)
+        .firstOrNull;
+    int running() => tester.widget<KeepTopCountPill>(find.byType(KeepTopCountPill)).running;
+    Future<void> tapCount(String count) async {
+      final bubble = find.widgetWithText(KeepTopCountBubble, count);
+      await tester.ensureVisible(bubble);
+      await tester.pumpAndSettle();
+      await tester.tap(bubble);
+      await tester.pumpAndSettle();
+    }
+
+    final result = await answer(tester, const UserOverride(keepTop: 3), () async {
+      expect(find.text('The 3 fastest stay awake, the others sleep'), findsOneWidget);
+      expect(find.text('8'), findsNothing, reason: 'the profile has 6');
+      await tap(tester, 'Working');
+      expect(find.text('The first 3 that work stay awake, the others sleep'), findsOneWidget);
+      await tapCount('3');
+      expect(chosen(), isNull, reason: 'a second tap takes the number away');
+      expect(find.text('Only working ones run'), findsOneWidget);
+      await tapCount('5');
+      expect((chosen()?.n, running()), (5, 5));
+    });
+    expect(result, const UserOverride(keepTop: keepTopAnswering, keepTopMax: 5));
+    // a limit set before stays, though the profile has fewer proxies now
+    const limited = UserOverride(keepTop: keepTopAnswering, keepTopMax: 8);
+    final untouched = await answer(tester, limited, () async {
+      expect(chosen()?.n, 8);
+      expect(find.text('Only working ones run'), findsOneWidget, reason: 'each of the 6 is tested');
+    });
+    expect(untouched, limited);
+    const five = UserOverride(keepTop: keepTopAnswering, keepTopMax: 5);
+    // without "Working" the number is the fastest so many, and "All" is alone
+    expect(await answer(tester, five, () => tap(tester, 'Working')), const UserOverride(keepTop: 5));
+    expect(await answer(tester, five, () => tap(tester, 'All')), const UserOverride(keepTop: -1));
+    final t = AppLocale.en.buildSync();
+    expect(keepTopSummary(t, _profile(userOverride: limited)), 'Working · up to 8');
   });
 
   testWidgets('"Clear" takes the filter away and leaves the count', (tester) async {
@@ -756,8 +864,8 @@ void pickerConnectTests() {
           home: KeepTagsDialog(
             profile: profile('mine'),
             proxies: const [
-              (tag: 'mine 0', type: 'vless', transport: null, security: null),
-              (tag: 'mine 1', type: 'vless', transport: null, security: null),
+              (tag: 'mine 0', type: 'vless', transport: null, security: null, port: null),
+              (tag: 'mine 1', type: 'vless', transport: null, security: null, port: null),
             ],
           ),
         ),
@@ -820,7 +928,7 @@ void pickerLayoutTests() {
 
   final proxies = [
     for (var i = 0; i < 60; i++)
-      (tag: 'proxy $i', type: i.isEven ? 'vless' : 'hysteria2', transport: i.isEven ? 'ws' : null, security: null),
+      (tag: 'proxy $i', type: i.isEven ? 'vless' : 'hysteria2', transport: i.isEven ? 'ws' : null, security: null, port: null),
   ];
 
   Future<void> open(

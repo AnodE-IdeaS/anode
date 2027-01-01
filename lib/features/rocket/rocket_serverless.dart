@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,8 @@ import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/model/optional_range.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -20,6 +23,36 @@ const kServerlessCleanEdgeIp = '188.114.99.0';
 
 const _iranGeositeUrl = 'https://cdn.jsdelivr.net/gh/chocolate4u/Iran-sing-box-rules@rule-set/geosite-ir.srs';
 const _iranGeoipUrl = 'https://cdn.jsdelivr.net/gh/chocolate4u/Iran-sing-box-rules@rule-set/geoip-ir.srs';
+
+/// Built-in native-Go Cloudflare MASQUE (Aether) presets powered directly by hiddify-core v6.4.0+.
+enum MasquePreset {
+  http3(
+    profileName: 'Cloudflare MASQUE · HTTP/3',
+    subtitle: 'Auto-scans Cloudflare MASQUE over HTTP/3 (QUIC) — fast, zero VPS',
+    link: 'aether://?protocol=masque&transport=h3&ip=v4&scan=balanced#Cloudflare%20MASQUE%20(HTTP%2F3)',
+  ),
+  http2(
+    profileName: 'Cloudflare MASQUE · HTTP/2 + Frag',
+    subtitle: 'MASQUE over TCP HTTP/2 + TLS fragment — works when UDP/QUIC is blocked',
+    link: 'aether://?protocol=masque&transport=h2&ip=v4&scan=balanced&fragment=1#Cloudflare%20MASQUE%20(HTTP%2F2)',
+  ),
+  masqueWg(
+    profileName: 'Cloudflare MASQUE + WireGuard',
+    subtitle: '2-hop WireGuard inside MASQUE over HTTP/3 with auto-scan',
+    link: 'aether://?protocol=wg-over-masque&transport=h3&ip=v4&scan=balanced#Cloudflare%20MASQUE%20%2B%20WG',
+  ),
+  masqueInMasque(
+    profileName: 'Cloudflare MASQUE + MASQUE',
+    subtitle: '2-hop double MASQUE tunnel with auto-scan for strict networks',
+    link: 'aether://?protocol=mim&transport=h3&ip=v4&scan=balanced#Cloudflare%20MASQUE%20%2B%20MASQUE',
+  );
+
+  const MasquePreset({required this.profileName, required this.subtitle, required this.link});
+
+  final String profileName;
+  final String subtitle;
+  final String link;
+}
 
 enum ServerlessPreset {
   fragmentA(
@@ -321,6 +354,35 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
     super.dispose();
   }
 
+  void _connectIfDisconnected(ConnectionStatus? status, ConnectionNotifier notifier) {
+    if (status == null || status is Disconnected) {
+      unawaited(notifier.toggleConnection());
+    }
+  }
+
+  Future<void> _addMasquePreset(MasquePreset preset) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(profileRepositoryProvider).requireValue;
+      final res = await repo.addLocal(preset.link, userOverride: UserOverride(name: preset.profileName)).run();
+      if (!mounted) return;
+      final notify = ref.read(inAppNotificationControllerProvider);
+      final connStatus = ref.read(connectionNotifierProvider).value;
+      final connNotifier = ref.read(connectionNotifierProvider.notifier);
+      res.match(
+        (err) => notify.showErrorToast('Failed to add MASQUE profile: $err'),
+        (_) {
+          notify.showSuccessToast('${preset.profileName} active — connecting…');
+          Navigator.of(context).pop();
+          _connectIfDisconnected(connStatus, connNotifier);
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addDirectPreset(ServerlessPreset preset) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -331,11 +393,14 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
       final res = await repo.addLocal(content, userOverride: UserOverride(name: preset.profileName)).run();
       if (!mounted) return;
       final notify = ref.read(inAppNotificationControllerProvider);
+      final connStatus = ref.read(connectionNotifierProvider).value;
+      final connNotifier = ref.read(connectionNotifierProvider.notifier);
       res.match(
         (err) => notify.showErrorToast('Failed to add Serverless profile: $err'),
         (_) {
-          notify.showSuccessToast('${preset.profileName} added & active');
+          notify.showSuccessToast('${preset.profileName} active — connecting…');
           Navigator.of(context).pop();
+          _connectIfDisconnected(connStatus, connNotifier);
         },
       );
     } finally {
@@ -371,11 +436,14 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
       final repo = ref.read(profileRepositoryProvider).requireValue;
       final res = await repo.addLocal(wrapped, userOverride: UserOverride(name: name)).run();
       if (!mounted) return;
+      final connStatus = ref.read(connectionNotifierProvider).value;
+      final connNotifier = ref.read(connectionNotifierProvider.notifier);
       res.match(
         (err) => notify.showErrorToast('Failed to wrap profile: $err'),
         (_) {
-          notify.showSuccessToast('$name ready — connect to reach Panel inbounds via Serverless');
+          notify.showSuccessToast('$name active — connecting to Panel via Serverless…');
           Navigator.of(context).pop();
+          _connectIfDisconnected(connStatus, connNotifier);
         },
       );
     } finally {
@@ -386,17 +454,24 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
   Future<void> _applyGlobalAntiDpi({required bool enable, required bool withSpoof}) async {
     await ref.read(ConfigOptions.enableTlsFragment.notifier).update(enable);
     if (enable) {
-      await ref.read(ConfigOptions.fragmentPackets.notifier).update('tlshello');
+      await ref.read(ConfigOptions.fragmentPackets.notifier).update('sni');
       await ref.read(ConfigOptions.tlsFragmentSize.notifier).update(const OptionalRange(min: 10, max: 30));
       await ref.read(ConfigOptions.tlsFragmentSleep.notifier).update(const OptionalRange(min: 2, max: 8));
       await ref.read(ConfigOptions.enableTlsMixedSniCase.notifier).update(true);
     }
     final fakeTtlPossible = PlatformUtils.isAndroid || PlatformUtils.isLinux;
+    final embedPossible = PlatformUtils.isIOS;
     final rawPossible = PlatformUtils.isDesktop && Release.read() != Release.appStore;
-    if (enable && withSpoof && (fakeTtlPossible || rawPossible)) {
+    if (enable && withSpoof && (fakeTtlPossible || embedPossible || rawPossible)) {
       await ref
           .read(ConfigOptions.tlsSpoofMethod.notifier)
-          .update(fakeTtlPossible ? ConfigOptions.tlsSpoofFakeTtl : 'wrong-sequence');
+          .update(
+            fakeTtlPossible
+                ? ConfigOptions.tlsSpoofFakeTtl
+                : embedPossible
+                ? ConfigOptions.tlsSpoofEmbed
+                : 'wrong-sequence',
+          );
       final curSni = ref.read(ConfigOptions.tlsSpoofSni).trim();
       if (curSni.isEmpty) {
         await ref.read(ConfigOptions.tlsSpoofSni.notifier).update('auth.vercel.com');
@@ -422,11 +497,14 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
     final fragOn = ref.watch(ConfigOptions.enableTlsFragment);
     final spoofSni = ref.watch(ConfigOptions.tlsSpoofSni).trim();
     final spoofSupported =
-        PlatformUtils.isAndroid || PlatformUtils.isLinux || (PlatformUtils.isDesktop && Release.read() != Release.appStore);
+        PlatformUtils.isAndroid ||
+        PlatformUtils.isLinux ||
+        PlatformUtils.isIOS ||
+        (PlatformUtils.isDesktop && Release.read() != Release.appStore);
     final muted = Rocket.muted(context);
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.78,
+      initialChildSize: 0.82,
       minChildSize: 0.5,
       maxChildSize: 0.94,
       expand: false,
@@ -434,15 +512,27 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
         controller: controller,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
-          const Text('Serverless & Panel Rescue', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+          const Text('Cloudflare MASQUE, Serverless & Rescue', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text(
-            'Native Go anti-DPI: reach a blocked AnodE Panel & its inbounds via Serverless, or go straight to the free internet with zero server.',
+            'Native Go engines in hiddify-core v6.4.0: zero-VPS Cloudflare MASQUE (Aether H3/H2), Serverless Panel Rescue, and Direct TLS Fragmentation.',
             style: TextStyle(color: muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
           RocketGroup(
-            header: '1 · Reach Blocked Panel & Inbounds via Serverless',
+            header: '1 · Cloudflare MASQUE / Aether (No VPS, Better Than WARP)',
+            children: [
+              for (final preset in MasquePreset.values)
+                RocketRow(
+                  icon: Icons.cloud_done_outlined,
+                  title: preset.profileName,
+                  subtitle: preset.subtitle,
+                  onTap: _busy ? null : () => _addMasquePreset(preset),
+                ),
+            ],
+          ),
+          RocketGroup(
+            header: '2 · Reach Blocked Panel & Inbounds via Serverless',
             children: [
               RocketRow(
                 icon: Icons.shield_outlined,
@@ -467,7 +557,7 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
               RocketRow(
                 icon: Icons.content_cut_rounded,
                 title: fragOn && spoofSni.isEmpty ? 'Global Anti-DPI Relay: TLS Fragment (On)' : 'Enable Global TLS Fragment',
-                subtitle: 'Applies 10–30B TLS split + mixed SNI case to every Panel inbound',
+                subtitle: 'Applies SNI-only 10–30B TLS split + mixed SNI case to every Panel inbound',
                 onTap: () => _applyGlobalAntiDpi(enable: !(fragOn && spoofSni.isEmpty), withSpoof: false),
               ),
               if (spoofSupported)
@@ -478,13 +568,15 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
                       : 'Enable TLS Fragment + SNI Spoof',
                   subtitle: PlatformUtils.isAndroid || PlatformUtils.isLinux
                       ? 'Native Go fake-ttl SNI spoof (no root needed)'
+                      : PlatformUtils.isIOS
+                      ? 'Native Go embedded SNI spoof (no root needed)'
                       : 'Native Go wrong-sequence SNI spoof (requires admin/VPN mode)',
                   onTap: () => _applyGlobalAntiDpi(enable: !(fragOn && spoofSni.isNotEmpty), withSpoof: true),
                 ),
               RocketRow(
                 icon: Icons.sync_rounded,
                 title: 'Update blocked subscriptions now',
-                subtitle: 'Connect to Serverless Direct first if your Panel domain is blocked',
+                subtitle: 'Connect to Cloudflare MASQUE or Serverless Direct first if your Panel is blocked',
                 onTap: () {
                   Navigator.of(context).pop();
                   startProfilesUpdate(ref);
@@ -493,7 +585,7 @@ class _RocketServerlessSheetState extends ConsumerState<_RocketServerlessSheet> 
             ],
           ),
           RocketGroup(
-            header: '2 · Direct Serverless → Free Internet (No VPS)',
+            header: '3 · Direct Serverless → Free Internet (No VPS)',
             children: [
               for (final preset in ServerlessPreset.values)
                 RocketRow(

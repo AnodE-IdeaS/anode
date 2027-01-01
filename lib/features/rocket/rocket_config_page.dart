@@ -64,8 +64,8 @@ class RocketConfigPage extends ConsumerWidget {
             ),
             RocketRow(
               icon: Icons.bolt_rounded,
-              title: 'Serverless & Panel Rescue',
-              subtitle: 'Direct free internet (no VPS) or reach blocked Panel inbounds via Serverless',
+              title: 'Serverless & Cloudflare MASQUE',
+              subtitle: 'Direct free internet (no VPS), MASQUE (H3/H2), or reach proxy server via Serverless',
               onTap: () => showRocketServerlessSheet(context, ref),
             ),
             RocketRow(

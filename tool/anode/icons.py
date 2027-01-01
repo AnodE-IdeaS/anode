@@ -222,6 +222,8 @@ def main():
         "tray_icon_connected_system_proxy": (56, 189, 248, 255),
         "tray_icon_connected_proxy": (245, 158, 11, 255),
         "tray_icon_connected_router": (52, 211, 153, 255),
+        "tray_icon_pending": (250, 204, 21, 255),
+        "tray_icon_failed": (255, 69, 58, 255),
         "tray_icon_disconnected": (255, 69, 58, 255),
     }
     for name, dot in states.items():

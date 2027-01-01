@@ -73,4 +73,32 @@ void main() {
   test('returns null when wrapping non-JSON config', () {
     expect(wrapConfigWithServerlessRelay('vless://plain-uri'), isNull);
   });
+
+  test('exposes native aether:// Cloudflare MASQUE presets and parses Paqet, SSH, MASQUE & Hy2 WebRTC', () {
+    expect(MasquePreset.http3.link, startsWith('aether://?protocol=masque&transport=h3'));
+    expect(MasquePreset.http2.link, startsWith('aether://?protocol=masque&transport=h2'));
+    expect(MasquePreset.masqueWg.link, startsWith('aether://?protocol=wg-over-masque'));
+    expect(MasquePreset.masqueInMasque.link, startsWith('aether://?protocol=mim'));
+
+    const sample = '''
+    {
+      "outbounds": [
+        {"type": "socks", "tag": "Paqet · IranRelay", "server": "127.0.0.1", "server_port": 1080, "version": "5"},
+        {"type": "ssh", "tag": "DE-SSH", "server": "vpn.example.com", "server_port": 2222, "udp_over_tcp": {"enabled": true}},
+        {"type": "hysteria2", "tag": "Hy2-WebRTC", "server": "hy.example.com", "server_port": 443, "obfs": {"type": "webrtc"}}
+      ],
+      "endpoints": [
+        {"type": "warp", "tag": "CF-MASQUE", "mode": "masque"},
+        {"type": "masque-client", "tag": "MQ-H2", "server": "162.159.192.1", "server_port": 443, "version": 2}
+      ]
+    }
+    ''';
+
+    final servers = parseRocketServers(sample);
+    expect(servers.firstWhere((s) => s.tag == 'Paqet · IranRelay').detail, 'PAQET / KCP');
+    expect(servers.firstWhere((s) => s.tag == 'DE-SSH').detail, 'SSH / TCP · UoT');
+    expect(servers.firstWhere((s) => s.tag == 'Hy2-WebRTC').detail, 'HYSTERIA2 / QUIC · WEBRTC');
+    expect(servers.firstWhere((s) => s.tag == 'CF-MASQUE').detail, 'WARP / MASQUE');
+    expect(servers.firstWhere((s) => s.tag == 'MQ-H2').detail, 'MASQUE / H2');
+  });
 }

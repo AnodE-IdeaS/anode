@@ -129,11 +129,15 @@ abstract class Preferences {
   /// Desktop: a hidden window keeps its Dock icon (macOS) or its taskbar button (Windows, Linux).
   static final keepInDock = PreferencesNotifier.create<bool, bool>("keep_in_dock", false);
 
+  /// Desktop: the connected tray icon carries the service mode's letter.
+  static final trayModeLetter = PreferencesNotifier.create<bool, bool>("tray_mode_letter", false);
+
   static final disableMemoryLimit = PreferencesNotifier.create<bool, bool>(
     "disable_memory_limit",
-    // only iOS needs the limit (the Network Extension is killed above its memory cap); elsewhere
-    // a Go limit makes the GC run all the time near it, and the connection lags (hiddify-app#2521)
-    !PlatformUtils.isIOS,
+    // On where the system ends an app for its memory: iOS above the Network Extension's cap, Android
+    // when the device runs short of it (hiddify-app#3214). Android's limit is far above what the core
+    // needs (DeviceMemory.kt): near a limit the GC runs all the time and the connection lags (#2521).
+    !(PlatformUtils.isIOS || PlatformUtils.isAndroid),
   );
 
   // iOS only: kept in step with the native side, which applies it (see VPNManager.setAlwaysOn).

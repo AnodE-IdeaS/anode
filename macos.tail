@@ -1,0 +1,250 @@
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:91:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+   91 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:119:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  119 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:147:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  147 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:175:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  175 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:203:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  203 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:231:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  231 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:259:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  259 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:287:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  287 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:315:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  315 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:343:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  343 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:371:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  371 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:399:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  399 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:427:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  427 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:455:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  455 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:483:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  483 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:511:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  511 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:539:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  539 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:567:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  567 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:595:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  595 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:623:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  623 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:651:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  651 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:679:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  679 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:707:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  707 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:735:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  735 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:763:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  763 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:791:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  791 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:821:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  821 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:851:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  851 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:881:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  881 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:909:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  909 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:937:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  937 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:965:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  965 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:993:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  993 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:1021:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+ 1021 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:1049:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+ 1049 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+/Users/runner/.pub-cache/hosted/pub.dev/cupertino_http-2.0.2/darwin/cupertino_http/Sources/cupertino_http/native_cupertino_bindings.m:1077:23: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+ 1077 |     void* (*newWaiter)(), void (*awaitWaiter)(void*)) NS_RETURNS_RETAINED {
+      |                       ^
+      |                        void
+39 warnings generated.
+/Users/runner/work/anode/anode/macos/Runner.xcodeproj: Runner: ld: warning: search path '/Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/5f4a441a6d0a11f2e9b28c67384263afe92320f7/Metal.xctoolchain/usr/lib/swift/macosx' not found
+/Users/runner/work/anode/anode/macos/Runner.xcodeproj: Runner: ld: warning: search path '/Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/5f4a441a6d0a11f2e9b28c67384263afe92320f7/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Release/Hiddify.app (386.8MB)
+{
+  "config": {
+    "mode": "release",
+    "arguments": {
+      "target": "lib/main_prod.dart",
+      "dart-define": {
+        "sentry_dsn": "",
+        "commit": "2784f7a",
+        "commit_date": "2027/01/01_09:52",
+        "beta": ""
+      }
+    }
+  },
+  "outputDirectory": "build/macos/Build/Products/Release",
+  "duration": 1711323,
+  "outputFiles": [
+    "./build/macos/Build/Products/Release/Hiddify.app"
+  ]
+}
+Successfully built Directory: 'build/macos/Build/Products/Release' in 1711s
+$ cp -RH build/macos/Build/Products/Release/Hiddify.app dist/6.4.0+60400/hiddify-6.4.0+60400-macos_dmg
+$ cp -RH macos/packaging/dmg/. dist/6.4.0+60400/hiddify-6.4.0+60400-macos_dmg
+$ appdmg dist/6.4.0+60400/hiddify-6.4.0+60400-macos_dmg/make_config.json dist/6.4.0+60400/hiddify-6.4.0+60400-macos.dmg
+[ 1/21] Looking for target...                [ OK ]
+[ 2/21] Reading JSON Specification...        [ OK ]
+[ 3/21] Parsing JSON Specification...        [ OK ]
+[ 4/21] Validating JSON Specification...     [ OK ]
+[ 5/21] Looking for files...                 [ OK ]
+[ 6/21] Calculating size of image...         [ OK ]
+[ 7/21] Creating temporary image...          [ OK ]
+[ 8/21] Mounting temporary image...          [ OK ]
+[ 9/21] Making hidden background folder...   [ OK ]
+[10/21] Copying background...                [ OK ]
+[11/21] Reading background dimensions...     [ OK ]
+[12/21] Copying icon...                      [SKIP]
+[13/21] Setting icon...                      [SKIP]
+[14/21] Creating links...                    [ OK ]
+[15/21] Copying files...                     [ OK ]
+[16/21] Making all the visuals...            [ OK ]
+[17/21] Blessing image...                    [ OK ]
+[18/21] Unmounting temporary image...        [ OK ]
+[19/21] Finalizing image...                  [ OK ]
+[20/21] Signing image...                     [SKIP]
+[21/21] Removing temporary image...          [ OK ]
+[22/21] Removing target image...             [ OK ]
+
+Your image is ready:
+dist/6.4.0+60400/hiddify-6.4.0+60400-macos.dmg
+{
+  "config": {
+    "title": "Hiddify",
+    "background": "background.png",
+    "contents": [
+      {
+        "x": 440,
+        "y": 190,
+        "type": "link",
+        "path": "/Applications"
+      },
+      {
+        "x": 160,
+        "y": 190,
+        "type": "file",
+        "path": "Hiddify.app"
+      }
+    ],
+    "window": {
+      "size": {
+        "width": 600,
+        "height": 328
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "type": "file",
+      "path": "dist/6.4.0+60400/hiddify-6.4.0+60400-macos.dmg"
+    }
+  ]
+}
+Successfully packaged dist/6.4.0+60400/hiddify-6.4.0+60400-macos.dmg
+Packaging hiddify 6.4.0+60400 as pkg:
+$ xcrun productbuild --component ./build/macos/Build/Products/Release/Hiddify.app /Applications dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg
+productbuild: Adding component at /Users/runner/work/anode/anode/build/macos/Build/Products/Release/Hiddify.app
+productbuild: Wrote product to dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg
+productbuild: Supported OS versions: [Min: 13.0, Before: None]
+$ pkgutil --expand dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg.expanded
+$ pkgutil --flatten dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg.expanded dist/6.4.0+60400/hiddify-6.4.0+60400-macos-unsigned.pkg
+{
+  "config": {
+    "install-path": "/Applications"
+  },
+  "artifacts": [
+    {
+      "type": "file",
+      "path": "dist/6.4.0+60400/hiddify-6.4.0+60400-macos.pkg"
+    }
+  ]
+}
+Successfully packaged dist/6.4.0+60400/hiddify-6.4.0+60400-macos.pkg
+exit 0

@@ -1,0 +1,250 @@
+  xml 6.6.1 (7.4.0 available)
+  yaml 3.1.3 (3.1.4 available)
+Got dependencies!
+132 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Analyzing anode...                                              
+
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • lib/core/app_info/app_info_provider.dart:24:13 • avoid_redundant_argument_values
+warning • Unused import: 'package:hiddify/features/home/widget/home_page.dart'. Try removing the import directive • lib/core/router/go_router/routing_config_notifier.dart:14:8 • unused_import
+warning • Unused import: 'package:hiddify/features/profile/overview/profiles_page.dart'. Try removing the import directive • lib/core/router/go_router/routing_config_notifier.dart:23:8 • unused_import
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/core/router/go_router/routing_config_notifier.dart:37:1 • directives_ordering
+warning • The declaration '_movedTo' isn't referenced. Try removing the declaration of '_movedTo' • lib/core/router/go_router/routing_config_notifier.dart:74:9 • unused_element
+   info • 'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • lib/core/theme/system_color_schemes.dart:49:8 • deprecated_member_use
+   info • 'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • lib/core/theme/system_color_schemes.dart:52:10 • deprecated_member_use
+   info • 'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • lib/core/theme/system_color_schemes.dart:52:10 • deprecated_member_use
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • lib/core/utils/preferences_utils.dart:169:43 • unnecessary_async
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/core/widget/native_splash.dart:31:11 • prefer_const_constructors
+   info • Static method should be a constructor. Try converting the method into a constructor • lib/features/app_based_routing/model/per_app_proxy_backup.dart:20:28 • prefer_constructors_over_static_methods
+   info • 'exists' is deprecated and shouldn't be used. Use `ref.read/watch/listen(provider.exist)` instead. Try replacing the use of the deprecated member with the replacement • lib/features/chain/notifier/chain_switch.dart:114:14 • deprecated_member_use
+warning • The declaration '_uploadToHiddify' isn't referenced. Try removing the declaration of '_uploadToHiddify' • lib/features/crash_report/widget/crash_report_dialog.dart:281:16 • unused_element
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • lib/features/desktop_control/desktop_actions.dart:24:61 • unnecessary_async
+   info • Unnecessary use of a raw string. Try using a normal string • lib/features/desktop_control/desktop_actions.dart:127:10 • unnecessary_raw_strings
+   info • Uncancelled instance of 'StreamSubscription'. Try invoking 'cancel' in the function in which the 'StreamSubscription' was created • lib/features/filternet/notifier/filternet_report_notifier.dart:139:57 • cancel_subscriptions
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/features/home/widget/home_page.dart:7:1 • directives_ordering
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/features/home_widget/home_widget_actions.dart:9:1 • directives_ordering
+warning • Unused import: 'package:hiddify/singbox/model/singbox_config_enum.dart'. Try removing the import directive • lib/features/home_widget/home_widget_sync.dart:27:8 • unused_import
+   info • Static method should be a constructor. Try converting the method into a constructor • lib/features/leak_test/model/leak_test_result.dart:250:22 • prefer_constructors_over_static_methods
+   info • Use an 'if' element to conditionally add elements. Try using an 'if' element rather than a conditional expression • lib/features/profile/config_editor/model/config_document.dart:28:63 • prefer_if_elements_to_conditional_expressions
+   info • Unnecessary use of a raw string. Try using a normal string • lib/features/profile/data/profile_credentials.dart:409:42 • unnecessary_raw_strings
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/features/profile/data/profile_repository.dart:9:1 • directives_ordering
+   info • The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • lib/features/profile/widget/credentials_dialog.dart:1:8 • unnecessary_import
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/features/proxy/keep_top/keep_tags_dialog.dart:10:1 • directives_ordering
+   info • The import of 'package:protobuf/protobuf.dart' is unnecessary because all of the used elements are also provided by the import of 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart'. Try removing the import directive • lib/features/proxy/keep_top/keep_tags_dialog.dart:25:8 • unnecessary_import
+   info • Angle brackets will be interpreted as HTML. Try using backticks around the content with angle brackets, or try replacing `<` with `&lt;` and `>` with `&gt;` • lib/features/proxy/model/proxy_entity.dart:48:52 • unintended_html_in_doc_comment
+   info • Static method should be a constructor. Try converting the method into a constructor • lib/features/route_rules/model/proxy_filter.dart:84:22 • prefer_constructors_over_static_methods
+   info • Sort directive sections alphabetically. Try sorting the directives • lib/features/settings/overview/settings_page.dart:4:1 • directives_ordering
+warning • Unused import: 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart'. Try removing the import directive • lib/features/settings/overview/settings_page.dart:7:8 • unused_import
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • lib/features/shortcut/shortcut_wrapper.dart:64:27 • unnecessary_async
+   info • Unnecessary use of a raw string. Try using a normal string • lib/utils/validators.dart:143:23 • unnecessary_raw_strings
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/anode/rocket_serverless_test.dart:10:75 • avoid_redundant_argument_values
+   info • Unnecessary escape of '''. Try changing the outer quotes to '"' • test/core/router/proxy_info_dialog_test.dart:181:15 • avoid_escaping_inner_quotes
+   info • Sort directive sections alphabetically. Try sorting the directives • test/core/theme/system_color_schemes_test.dart:6:1 • directives_ordering
+   info • 'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • test/core/theme/system_color_schemes_test.dart:28:21 • deprecated_member_use
+   info • 'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • test/core/theme/system_color_schemes_test.dart:28:21 • deprecated_member_use
+   info • 'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • test/core/theme/system_color_schemes_test.dart:61:21 • deprecated_member_use
+   info • 'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement • test/core/theme/system_color_schemes_test.dart:61:21 • deprecated_member_use
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/app_update/update_digest_test.dart:402:13 • avoid_redundant_argument_values
+   info • Parameter 'ref' could be a super parameter. Trying converting 'ref' to a super parameter • test/features/app_update/update_digest_test.dart:414:3 • use_super_parameters
+   info • 'exists' is deprecated and shouldn't be used. Use `ref.read/watch/listen(provider.exist)` instead. Try replacing the use of the deprecated member with the replacement • test/features/chain/chain_switch_test.dart:189:14 • deprecated_member_use
+   info • Don't use adjacent strings in a list literal. Try adding a comma between the strings • test/features/connection/model/connection_failure_test.dart:121:9 • no_adjacent_strings_in_list
+   info • Missing type annotation on a public API. Try adding a type annotation • test/features/connection/notifier/follow_after_failure_test.dart:35:7 • type_annotate_public_apis
+   info • Sort directive sections alphabetically. Try sorting the directives • test/features/crash_report/data/diagnostics_exporter_test.dart:12:1 • directives_ordering
+   info • The import of 'package:protobuf/protobuf.dart' is unnecessary because all of the used elements are also provided by the import of 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart'. Try removing the import directive • test/features/crash_report/notifier/crash_report_offer_test.dart:4:8 • unnecessary_import
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • test/features/crash_report/widget/crash_report_dialog_test.dart:46:48 • unnecessary_async
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/global_hotkeys_notifier_test.dart:59:32 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/global_hotkeys_notifier_test.dart:60:31 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/global_hotkeys_notifier_test.dart:98:84 • prefer_const_literals_to_create_immutables
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • test/features/hotkeys/hotkey_test.dart:1:8 • unnecessary_import
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:40:53 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:46:34 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:50:34 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:56:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:57:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:60:31 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:64:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:72:34 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:79:32 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal • test/features/hotkeys/hotkey_test.dart:80:36 • prefer_const_literals_to_create_immutables
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/profile/data/profile_dao_manual_order_test.dart:28:44 • avoid_redundant_argument_values
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/profile/data/profile_dao_manual_order_test.dart:39:44 • avoid_redundant_argument_values
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/profile/data/profile_dao_manual_order_test.dart:47:44 • avoid_redundant_argument_values
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/profile/data/profile_dao_manual_order_test.dart:55:44 • avoid_redundant_argument_values
+   info • The value of the argument is redundant because it matches the default value. Try removing the argument • test/features/profile/data/profile_dao_manual_order_test.dart:65:44 • avoid_redundant_argument_values
+   info • Too many newlines at the end of the file. Try removing the extra newlines at the end of the file • test/features/profile/data/profile_dao_manual_order_test.dart:69:2 • eol_at_end_of_file
+   info • Missing type annotation on a public API. Try adding a type annotation • test/features/profile/data/profile_repository_test.dart:45:7 • type_annotate_public_apis
+   info • Missing type annotation on a public API. Try adding a type annotation • test/features/profile/notifier/update_profile_notifier_test.dart:22:7 • type_annotate_public_apis
+   info • The method is used to change a property. Try converting the method to a setter • test/features/proxy/active/picks_across_modes_test.dart:147:8 • use_setters_to_change_properties
+   info • 'overrideWith' is deprecated and shouldn't be used. Use overrideWith2 instead. Try replacing the use of the deprecated member with the replacement • test/features/proxy/keep_top_notifier_test.dart:146:38 • deprecated_member_use
+   info • Unnecessary escape of '''. Try changing the outer quotes to '"' • test/features/proxy/proxies_overview_notifier_test.dart:556:15 • avoid_escaping_inner_quotes
+   info • Unnecessary escape of '''. Try changing the outer quotes to '"' • test/features/settings/data/certificate_store_test.dart:19:8 • avoid_escaping_inner_quotes
+   info • Unnecessary escape of '''. Try changing the outer quotes to '"' • test/features/settings/data/certificate_store_test.dart:27:8 • avoid_escaping_inner_quotes
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • test/hiddifycore/front_core_calls_test.dart:214:25 • unnecessary_async
+   info • Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier • test/hiddifycore/front_core_calls_test.dart:224:25 • unnecessary_async
+   info • Place 'package:' imports before relative imports. Try sorting the directives • test/hiddifycore/front_core_transfer_test.dart:16:1 • directives_ordering
+   info • Place 'package:' imports before relative imports. Try sorting the directives • test/hiddifycore/front_core_transfer_test.dart:17:1 • directives_ordering
+   info • Place 'package:' imports before relative imports. Try sorting the directives • test/hiddifycore/front_core_transfer_test.dart:18:1 • directives_ordering
+   info • The import of 'dart:async' is unnecessary because all of the used elements are also provided by the import of 'package:flutter_test/flutter_test.dart'. Try removing the import directive • test/hiddifycore/service_credentials_test.dart:1:8 • unnecessary_import
+   info • Multiple variables declared on a single line. Try splitting the variable declarations into multiple lines • test/hiddifycore/service_credentials_test.dart:18:34 • avoid_multiple_declarations_per_line
+   info • Unnecessary use of a raw string. Try using a normal string • test/utils/validators_test.dart:93:44 • unnecessary_raw_strings
+   info • Unnecessary use of a raw string. Try using a normal string • test/utils/validators_test.dart:93:55 • unnecessary_raw_strings
+
+83 issues found. (ran in 31.4s)
+exit 0
+$ flutter test test/anode
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  android_file_picker 2.2.2 (2.4.1 available)
+  archive 4.0.4 (4.8.3 available)
+  args 2.6.0 (2.7.0 available)
+  async 2.13.0 (2.13.1 available)
+  basic_utils 5.7.0 (5.8.2 available)
+  build 4.0.11 (5.0.0 available)
+  build_config 1.3.3 (1.4.0 available)
+  build_daemon 4.0.4 (4.1.7 available)
+  build_runner 2.16.2 (2.17.2 available)
+  build_web_compilers 4.8.12 (4.10.0 available)
+  built_collection 5.1.1 (6.0.0 available)
+  built_value 8.13.0 (8.13.1 available)
+  checked_yaml 2.0.3 (2.0.4 available)
+  cli_util 0.4.2 (0.6.2 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.1 available)
+  crypto 3.0.6 (3.0.8 available)
+  cupertino_http 2.0.2 (3.3.0 available)
+  cupertino_ui 1.1.7 (1.1.8 available)
+  dart_mappable 4.10.0 (4.11.0 available)
+  dart_mappable_builder 4.10.1 (4.11.0 available)
+  dbus 0.7.15 (0.8.1 available)
+  decimal 3.2.4 (3.3.0 available)
+  dio 5.8.0+1 (5.12.0 available)
+  dio_web_adapter 2.1.1 (2.2.3 available)
+  drift 2.35.4 (2.36.0 available)
+  drift_dev 2.35.3 (2.36.0 available)
+  ffigen 19.1.0 (23.0.0 available)
+  file_picker 13.4.1 (13.6.3 available)
+  file_picker_darwin 2.5.2 (2.7.1 available)
+  file_picker_linux 2.0.5 (2.1.0 available)
+  file_picker_platform_interface 4.3.0 (4.5.0 available)
+  file_picker_web 4.2.2 (4.4.0 available)
+! flutter_animate 4.5.2 from path third_party/flutter_animate (overridden)
+  flutter_displaymode 0.6.0 (0.7.0 available)
+  flutter_gen_core 5.15.0 (5.15.1 available)
+  flutter_gen_runner 5.15.0 (5.15.1 available)
+  flutter_markdown_plus 1.0.6 (2.0.2 available)
+  flutter_native_splash 2.4.5 (2.4.8 available)
+  flutter_shaders 0.1.3 (0.1.5 available)
+  flutter_svg 2.3.0 (2.6.0 available)
+  fpdart 1.1.1 (1.2.0 available)
+  gap 3.0.1 (3.1.1 available)
+  glob 2.1.3 (2.2.0 available)
+  go_router 18.1.5 (18.2.1 available)
+  google_identity_services_web 0.3.3 (0.3.3+1 available)
+  googleapis_auth 2.3.1 (2.4.0 available)
+  grpc 4.3.1 (5.2.1 available)
+  html 0.15.5 (0.15.8 available)
+  http 1.6.0 (1.7.0 available)
+! http2 3.1.0 (overridden) (3.2.1 available)
+  http_multi_server 3.2.2 (3.2.3 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.6.0 (4.15.1 available)
+  image_size_getter 2.4.0 (2.4.1 available)
+  injector 3.0.0 (4.0.0 available)
+  io 1.0.5 (1.1.0 available)
+  iregexp 0.2.1 (0.3.0 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_util 1.0.0 (1.0.1 available)
+! launch_at_startup 0.5.1+hiddify from path third_party/launch_at_startup (overridden)
+  lint 2.8.0 (2.14.0 available)
+  markdown 7.3.0 (7.4.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.12.0 (1.14.0 available)
+  mime 2.0.0 (2.1.0 available)
+  mobile_scanner 7.5.0 (7.5.1 available)
+  native_toolchain_c 0.19.3 (0.19.7 available)
+  objective_c 4.1.0 (9.6.4 available)
+  package_config 2.1.1 (3.0.0 available)
+  path_provider 2.1.5 (2.1.7 available)
+  path_provider_android 2.2.16 (2.3.2 available)
+  path_provider_foundation 2.4.1 (2.6.1 available)
+  path_provider_linux 2.2.1 (2.2.3 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.2.0 (7.4.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pointycastle 3.9.1 (4.0.0 available)
+  pool 1.5.1 (1.5.3 available)
+  posix 6.0.1 (6.5.4 available)
+  process 5.0.3 (5.0.6 available)
+  protobuf 5.1.0 (6.1.0 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  pubspec_parse 1.5.0 (1.7.0 available)
+  qr 3.0.2 (4.0.1 available)
+  rational 2.2.3 (2.3.0 available)
+  rfc_6901 0.2.0 (0.2.1 available)
+  scratch_space 1.2.2 (1.2.3 available)
+  screen_retriever 0.2.0 (0.4.2 available)
+  screen_retriever_linux 0.2.0 (0.2.2 available)
+  screen_retriever_macos 0.2.0 (0.2.2 available)
+  screen_retriever_platform_interface 0.2.0 (0.2.2 available)
+  screen_retriever_windows 0.2.0 (0.2.2 available)
+  sentry 10.6.0 (10.10.0 available)
+  sentry_dart_plugin 2.4.1 (3.9.0 available)
+  shared_preferences_foundation 2.5.4 (2.6.2 available)
+  shared_preferences_platform_interface 2.4.1 (2.4.2 available)
+  shelf 1.4.2 (1.4.3 available)
+  slang 4.19.2 (4.19.4 available)
+  source_helper 1.4.0 (1.6.0 available)
+  source_maps 0.10.13 (0.10.14 available)
+  source_span 1.10.1 (1.10.2 available)
+  sqlite3 3.9.2 (3.9.4 available)
+  sqlparser 0.45.1 (0.46.0 available)
+  stream_transform 2.1.1 (2.1.2 available)
+  sync_http 0.3.1 (0.3.2 available)
+  system_info2 4.0.0 (4.2.2 available)
+  test_api 0.7.14 (0.7.16 available)
+  text_scroll 0.2.0 (0.4.0 available)
+  time 2.1.5 (2.1.6 available)
+  tray_manager 0.5.3 (0.9.2 available)
+  universal_io 2.2.2 (2.3.1 available)
+  upower 0.7.0 (0.8.0 available)
+  url_launcher 6.3.1 (6.3.3 available)
+  url_launcher_android 6.3.15 (6.3.36 available)
+  url_launcher_ios 6.3.2 (6.4.2 available)
+  url_launcher_macos 3.2.2 (3.2.6 available)
+  uuid 4.5.1 (4.7.0 available)
+  vector_graphics 1.2.6 (1.3.2 available)
+  vector_graphics_codec 1.1.13 (1.2.0 available)
+  vector_graphics_compiler 1.3.4 (1.3.10 available)
+  vm_service 15.0.0 (15.4.0 available)
+  watcher 1.1.1 (1.2.1 available)
+  web 1.1.1 (1.1.2 available)
+  web_socket 0.1.6 (1.0.1 available)
+  web_socket_channel 3.0.2 (3.0.3 available)
+  webdriver 3.1.0 (3.2.0 available)
+  window_manager 0.5.0 (0.7.2 available)
+  windows_file_picker 2.0.2 (2.2.0 available)
+  xml 6.6.1 (7.4.0 available)
+  yaml 3.1.3 (3.1.4 available)
+Got dependencies!
+132 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+
+::group::✅ Passing tests
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: lists all proxy servers and leaves out groups, built-ins, invalid and server entries
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: reads flags, names, REALITY and protocols
+✅ /home/runner/work/anode/anode/test/anode/rocket_serverless_test.dart: builds Direct Serverless sing-box JSON for all presets with clean DoH and Iran routing
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: parses Sudoku v0.5.2 HTTP mask and table metadata
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: parses Mieru portRange and TCP fragment options
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: parses TrustTunnel, Soar, CottenDNS (masterdns), DNSTT, WireGuard and SSTP
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: matches tags with or without core numbering and supports search queries
+✅ /home/runner/work/anode/anode/test/anode/rocket_server_parser_test.dart: a config that is not JSON has no servers
+✅ /home/runner/work/anode/anode/test/anode/rocket_serverless_test.dart: wraps Panel subscription via Serverless Relay with optional CDN edge fronting and fallback node
+✅ /home/runner/work/anode/anode/test/anode/rocket_serverless_test.dart: returns null when wrapping non-JSON config
+✅ /home/runner/work/anode/anode/test/anode/rocket_serverless_test.dart: exposes native aether:// Cloudflare MASQUE presets and parses Paqet, SSH, MASQUE & Hy2 WebRTC
+::endgroup::
+
+🎉 11 tests passed.
+exit 0

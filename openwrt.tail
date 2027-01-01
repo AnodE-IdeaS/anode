@@ -1,0 +1,8 @@
+$ bash openwrt/build.sh out
+total 28
+drwxr-xr-x  2 runner runner 4096 Jan  1 06:22 .
+drwxr-xr-x 27 runner runner 4096 Jan  1 06:22 ..
+-rw-r--r--  1 runner runner 1819 Jan  1 06:22 anode-openwrt-install.sh
+-rw-r--r--  1 runner runner 4169 Jan  1 06:22 luci-app-anode-6.4.0.tar.gz
+-rw-r--r--  1 runner runner 4817 Jan  1 06:22 luci-app-anode_6.4.0-1_all.ipk
+exit 0
